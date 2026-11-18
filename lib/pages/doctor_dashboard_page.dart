@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/chat_service.dart';
 import '../services/theme_service.dart';
 import '../services/doctor_service.dart';
+import '../services/profile_service.dart';
 import 'konsultasi_dokter_page.dart';
 import 'welcome_page.dart';
 import 'doctor_edit_profile_page.dart';
@@ -364,17 +365,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleSpacing: Navigator.canPop(context) ? 0 : 16,
-        leading: Navigator.canPop(context)
-            ? IconButton(
-                icon: Icon(
-                  Icons.arrow_back_rounded,
-                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                ),
-                tooltip: 'Kembali',
-                onPressed: () => Navigator.pop(context),
-              )
-            : null,
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1118,29 +1110,13 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                             const SizedBox(height: 14),
 
                             // STATISTIK KILAT
-                            Row(
-                              children: [
-                        Expanded(
-                          child: _statCard(
-                            isDark: isDark,
-                            icon: Icons.forum_rounded,
-                            color: const Color(0xFF0284C7),
-                            label: 'Pesan Masuk',
-                            value: 'Real-Time',
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _statCard(
-                            isDark: isDark,
-                            icon: Icons.verified_user_rounded,
-                            color: const Color(0xFF10B981),
-                            label: 'Keamanan',
-                            value: 'Firebase Auth',
-                          ),
-                        ),
-                      ],
-                    ),
+                            _statCard(
+                              isDark: isDark,
+                              icon: Icons.forum_rounded,
+                              color: const Color(0xFF0284C7),
+                              label: 'Pesan Masuk',
+                              value: 'Real-Time',
+                            ),
 
                     const SizedBox(height: 20),
 
@@ -1289,20 +1265,11 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                 ),
                                 leading: Stack(
                                   children: [
-                                    Container(
+                                    ProfileService.buildPatientAvatar(
+                                      photo: room.patientPhoto,
                                       width: 44,
                                       height: 44,
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? const Color(0xFF0F2B3E)
-                                            : const Color(0xFFE0F2FE),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.person_rounded,
-                                        color: Color(0xFF0284C7),
-                                        size: 26,
-                                      ),
+                                      isDark: isDark,
                                     ),
                                     if (hasUnread)
                                       Positioned(
@@ -1432,6 +1399,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                         doctorSpecialty: room.doctorSpecialty,
                                         patientName: room.patientName,
                                         patientId: room.patientId,
+                                        patientPhoto: room.patientPhoto,
                                         doctorId: room.doctorId.isNotEmpty
                                             ? room.doctorId
                                             : doctorUid,
