@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -8,7 +9,7 @@ class AlarmService {
   /// Memeriksa apakah perangkat mendukung alarm bawaan HP (Android)
   static bool get isSupported {
     if (kIsWeb) return false;
-    return defaultTargetPlatform == TargetPlatform.android;
+    return Platform.isAndroid;
   }
 
   /// Membuka aplikasi Jam / Alarm di HP

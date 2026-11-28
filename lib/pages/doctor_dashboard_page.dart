@@ -1,18 +1,13 @@
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
-
 import '../services/auth_service.dart';
 import '../services/chat_service.dart';
-import '../services/profile_service.dart';
 import '../services/theme_service.dart';
 import '../services/doctor_service.dart';
-import '../services/notification_service.dart';
-import '../services/call_service.dart';
+import '../services/profile_service.dart';
 import 'konsultasi_dokter_page.dart';
-import 'video_call_page.dart';
 import 'welcome_page.dart';
 import 'doctor_edit_profile_page.dart';
 import '../services/chat_notification_service.dart';
@@ -34,10 +29,6 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   @override
   void initState() {
     super.initState();
-    ChatService.instance.setActiveRole('doctor');
-    CallService.instance.setActiveRole('doctor');
-    CallService.instance.initGlobalCallListener();
-    ChatService.instance.initGlobalChatNotificationListener();
     ChatNotificationService.instance.currentAppRole = ChatSenderRole.doctor;
     _doctorProfile = AuthService.instance.getFastDoctorProfile();
     _isOnline = _doctorProfile?['isOnline'] ?? true;
@@ -86,8 +77,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
       _isOnline = newStatus;
     });
 
-    final uid =
-        _doctorProfile?['uid'] ?? FirebaseAuth.instance.currentUser?.uid;
+    final uid = _doctorProfile?['uid'] ?? FirebaseAuth.instance.currentUser?.uid;
     if (uid != null) {
       await DoctorService.instance.updateDoctorOnlineStatus(
         uid: uid,
@@ -100,11 +90,12 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            newStatus ? 'Status: Online (Siap menerima konsultasi pasien)' : 'Status: Offline (Pasien tetap dapat meninggalkan pesan chat)',
+            newStatus
+                ? 'Status: Online (Siap menerima konsultasi pasien)'
+                : 'Status: Offline (Pasien tetap dapat meninggalkan pesan chat)',
           ),
-          backgroundColor: newStatus
-              ? const Color(0xFF10B981)
-              : const Color(0xFF64748B),
+          backgroundColor:
+              newStatus ? const Color(0xFF10B981) : const Color(0xFF64748B),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -115,7 +106,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
         title: const Text('Keluar dari Akun Dokter'),
         content: const Text(
           'Apakah Anda yakin ingin keluar dari akun portal dokter?',
@@ -123,10 +116,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: Color(0xFF64748B)),
-            ),
+            child:
+                const Text('Batal', style: TextStyle(color: Color(0xFF64748B))),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -286,8 +277,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
 
       final bytes = await file.readAsBytes();
       final base64String = base64Encode(bytes);
-      final uid =
-          _doctorProfile?['uid'] ?? FirebaseAuth.instance.currentUser?.uid;
+      final uid = _doctorProfile?['uid'] ?? FirebaseAuth.instance.currentUser?.uid;
 
       if (uid != null) {
         await DoctorService.instance.updateDoctorPhoto(
@@ -330,8 +320,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            DoctorEditProfilePage(doctorProfile: _doctorProfile),
+        builder: (context) => DoctorEditProfilePage(
+          doctorProfile: _doctorProfile,
+        ),
       ),
     );
     if (updated == true || mounted) {
@@ -342,39 +333,34 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = ThemeService.isDarkMode;
-    final doctorName =
-        _doctorProfile?['nama'] ??
+    final doctorName = _doctorProfile?['nama'] ??
         _doctorProfile?['name'] ??
         FirebaseAuth.instance.currentUser?.displayName ??
         'dr. Dokter HeartCare';
     final doctorSpecialty =
         _doctorProfile?['spesialis'] ?? 'Spesialis Jantung & Pembuluh Darah';
-    final doctorPhoto = _doctorProfile?['foto'] ?? '';
+    final doctorPhoto =
+        _doctorProfile?['foto'] ?? '';
     final doctorSip = _doctorProfile?['sip'] ?? 'SIP-2026/01/9921';
-    final doctorLokasi =
-        _doctorProfile?['lokasi'] ?? 'Klinik Jantung HeartCare';
+    final doctorLokasi = _doctorProfile?['lokasi'] ?? 'Klinik Jantung HeartCare';
     final doctorPengalaman = _doctorProfile?['pengalaman'] ?? '10 tahun';
-    final doctorJenisKelamin =
-        (_doctorProfile?['jenisKelamin'] ??
-                _doctorProfile?['gender'] ??
-                'Laki-laki')
-            .toString();
-    final doctorTelepon =
-        (_doctorProfile?['telepon'] ??
-                _doctorProfile?['noWa'] ??
-                _doctorProfile?['whatsapp'] ??
-                '')
-            .toString()
-            .trim();
-    final doctorUid =
-        _doctorProfile?['uid'] ??
+    final doctorJenisKelamin = (_doctorProfile?['jenisKelamin'] ??
+            _doctorProfile?['gender'] ??
+            'Laki-laki')
+        .toString();
+    final doctorTelepon = (_doctorProfile?['telepon'] ??
+            _doctorProfile?['noWa'] ??
+            _doctorProfile?['whatsapp'] ??
+            '')
+        .toString()
+        .trim();
+    final doctorUid = _doctorProfile?['uid'] ??
         _doctorProfile?['id'] ??
         FirebaseAuth.instance.currentUser?.uid;
 
     return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF0F172A)
-          : const Color(0xFFF8FAFC),
+      backgroundColor:
+          isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -423,6 +409,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
           ],
         ),
         actions: [
+
           // TOMBOL PUSAT NOTIFIKASI CHAT DOKTER (Desain persis seperti milik Pasien di Home)
           AnimatedBuilder(
             animation: ChatNotificationService.instance,
@@ -430,9 +417,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
             builder: (context, _) {
               final unread = ChatNotificationService.instance
                   .getUnreadCountForDoctorAccount(
-                    doctorId: doctorUid,
-                    doctorName: doctorName,
-                  );
+                doctorId: doctorUid,
+                doctorName: doctorName,
+              );
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Center(
@@ -543,9 +530,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                   : const Color(0xFFFFF1F2),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: isDark
-                    ? const Color(0xFF881337)
-                    : const Color(0xFFFECDD3),
+                color: isDark ? const Color(0xFF881337) : const Color(0xFFFECDD3),
                 width: 1.2,
               ),
               boxShadow: [
@@ -646,7 +631,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                       onRefresh: _loadDoctorProfile,
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                        padding:
+                            const EdgeInsets.fromLTRB(16, 6, 16, 24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -660,10 +646,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
                                   colors: isDark
-                                      ? const [
-                                          Color(0xFF1E293B),
-                                          Color(0xFF0F172A),
-                                        ]
+                                      ? const [Color(0xFF1E293B), Color(0xFF0F172A)]
                                       : const [
                                           Color(0xFF38BDF8),
                                           Color(0xFF0EA5E9),
@@ -673,8 +656,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                 borderRadius: BorderRadius.circular(20),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFF0EA5E9)
-                                        .withValues(alpha: 0.28),
+                                    color: const Color(0xFF0EA5E9).withValues(alpha: 0.28),
                                     blurRadius: 16,
                                     offset: const Offset(0, 6),
                                   ),
@@ -691,9 +673,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                       height: 140,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: Colors.white.withValues(
-                                          alpha: 0.10,
-                                        ),
+                                        color: Colors.white.withValues(alpha: 0.10),
                                       ),
                                     ),
                                   ),
@@ -705,9 +685,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                       height: 100,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: Colors.white.withValues(
-                                          alpha: 0.08,
-                                        ),
+                                        color: Colors.white.withValues(alpha: 0.08),
                                       ),
                                     ),
                                   ),
@@ -728,52 +706,35 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                     height: 66,
                                                     decoration: BoxDecoration(
                                                       shape: BoxShape.circle,
-                                                      color: Colors.white
-                                                          .withValues(
-                                                            alpha: 0.2,
-                                                          ),
+                                                      color: Colors.white.withValues(alpha: 0.2),
                                                       border: Border.all(
                                                         color: Colors.white,
                                                         width: 2.2,
                                                       ),
                                                       boxShadow: [
                                                         BoxShadow(
-                                                          color: Colors.black
-                                                              .withValues(
-                                                                alpha: 0.15,
-                                                              ),
+                                                          color: Colors.black.withValues(alpha: 0.15),
                                                           blurRadius: 8,
-                                                          offset: const Offset(
-                                                            0,
-                                                            2,
-                                                          ),
+                                                          offset: const Offset(0, 2),
                                                         ),
                                                       ],
                                                     ),
-                                                    clipBehavior:
-                                                        Clip.antiAlias,
-                                                    child:
-                                                        DoctorService.buildDoctorImage(
-                                                          doctorPhoto,
-                                                          width: 66,
-                                                          height: 66,
-                                                          isDark: isDark,
-                                                        ),
+                                                    clipBehavior: Clip.antiAlias,
+                                                    child: DoctorService.buildDoctorImage(
+                                                      doctorPhoto,
+                                                      width: 66,
+                                                      height: 66,
+                                                      isDark: isDark,
+                                                    ),
                                                   ),
                                                   // BADGE KAMERA
                                                   Positioned(
                                                     left: 0,
                                                     bottom: 0,
                                                     child: Container(
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                            4,
-                                                          ),
+                                                      padding: const EdgeInsets.all(4),
                                                       decoration: BoxDecoration(
-                                                        color: Colors.black
-                                                            .withValues(
-                                                              alpha: 0.65,
-                                                            ),
+                                                        color: Colors.black.withValues(alpha: 0.65),
                                                         shape: BoxShape.circle,
                                                         border: Border.all(
                                                           color: Colors.white,
@@ -781,8 +742,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                         ),
                                                       ),
                                                       child: const Icon(
-                                                        Icons
-                                                            .camera_alt_rounded,
+                                                        Icons.camera_alt_rounded,
                                                         size: 11,
                                                         color: Colors.white,
                                                       ),
@@ -797,12 +757,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                       height: 15,
                                                       decoration: BoxDecoration(
                                                         color: _isOnline
-                                                            ? const Color(
-                                                                0xFF10B981,
-                                                              )
-                                                            : const Color(
-                                                                0xFF94A3B8,
-                                                              ),
+                                                            ? const Color(0xFF10B981)
+                                                            : const Color(0xFF94A3B8),
                                                         shape: BoxShape.circle,
                                                         border: Border.all(
                                                           color: Colors.white,
@@ -819,18 +775,15 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
 
                                             Expanded(
                                               child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
+                                                crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
                                                   Text(
                                                     doctorName,
                                                     maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
+                                                    overflow: TextOverflow.ellipsis,
                                                     style: const TextStyle(
                                                       fontSize: 16.5,
-                                                      fontWeight:
-                                                          FontWeight.w800,
+                                                      fontWeight: FontWeight.w800,
                                                       color: Colors.white,
                                                       letterSpacing: -0.2,
                                                     ),
@@ -839,8 +792,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                   Text(
                                                     doctorSpecialty,
                                                     maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
+                                                    overflow: TextOverflow.ellipsis,
                                                     style: const TextStyle(
                                                       fontSize: 12.5,
                                                       color: Color(0xFFE0F2FE),
@@ -853,71 +805,45 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                         child: Text(
                                                           "SIP: $doctorSip",
                                                           maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style:
-                                                              const TextStyle(
-                                                                fontSize: 11,
-                                                                color: Color(
-                                                                  0xFFBAE6FD,
-                                                                ),
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w600,
-                                                              ),
+                                                          overflow: TextOverflow.ellipsis,
+                                                          style: const TextStyle(
+                                                            fontSize: 11,
+                                                            color: Color(0xFFBAE6FD),
+                                                            fontWeight: FontWeight.w600,
+                                                          ),
                                                         ),
                                                       ),
                                                       const SizedBox(width: 8),
                                                       Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 7,
-                                                              vertical: 2,
-                                                            ),
+                                                        padding: const EdgeInsets.symmetric(
+                                                          horizontal: 7,
+                                                          vertical: 2,
+                                                        ),
                                                         decoration: BoxDecoration(
-                                                          color: Colors.white
-                                                              .withValues(
-                                                                alpha: 0.22,
-                                                              ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                10,
-                                                              ),
+                                                          color: Colors.white.withValues(alpha: 0.22),
+                                                          borderRadius: BorderRadius.circular(10),
                                                           border: Border.all(
-                                                            color: Colors.white
-                                                                .withValues(
-                                                                  alpha: 0.4,
-                                                                ),
+                                                            color: Colors.white.withValues(alpha: 0.4),
                                                             width: 0.8,
                                                           ),
                                                         ),
                                                         child: Row(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
+                                                          mainAxisSize: MainAxisSize.min,
                                                           children: [
                                                             Icon(
-                                                              doctorJenisKelamin ==
-                                                                      'Perempuan'
-                                                                  ? Icons
-                                                                        .female_rounded
-                                                                  : Icons
-                                                                        .male_rounded,
+                                                              doctorJenisKelamin == 'Perempuan'
+                                                                  ? Icons.female_rounded
+                                                                  : Icons.male_rounded,
                                                               size: 12,
-                                                              color:
-                                                                  Colors.white,
+                                                              color: Colors.white,
                                                             ),
-                                                            const SizedBox(
-                                                              width: 3,
-                                                            ),
+                                                            const SizedBox(width: 3),
                                                             Text(
                                                               doctorJenisKelamin,
                                                               style: const TextStyle(
                                                                 fontSize: 10,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w700,
-                                                                color: Colors
-                                                                    .white,
+                                                                fontWeight: FontWeight.w700,
+                                                                color: Colors.white,
                                                               ),
                                                             ),
                                                           ],
@@ -931,33 +857,24 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                           ],
                                         ),
                                         const SizedBox(height: 14),
-                                        const Divider(
-                                          color: Colors.white24,
-                                          height: 1,
-                                        ),
+                                        const Divider(color: Colors.white24, height: 1),
                                         const SizedBox(height: 12),
 
                                         // STATUS KONSULTASI & TOMBOL EDIT PROFIL
                                         Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                           children: [
                                             // Status online/offline text
                                             Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 9,
-                                                    vertical: 4,
-                                                  ),
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 9,
+                                                vertical: 4,
+                                              ),
                                               decoration: BoxDecoration(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.2,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(16),
+                                                color: Colors.white.withValues(alpha: 0.2),
+                                                borderRadius: BorderRadius.circular(16),
                                                 border: Border.all(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.35),
+                                                  color: Colors.white.withValues(alpha: 0.35),
                                                   width: 0.8,
                                                 ),
                                               ),
@@ -966,14 +883,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                 children: [
                                                   Icon(
                                                     _isOnline
-                                                        ? Icons
-                                                              .check_circle_rounded
-                                                        : Icons
-                                                              .pause_circle_filled_rounded,
+                                                        ? Icons.check_circle_rounded
+                                                        : Icons.pause_circle_filled_rounded,
                                                     color: _isOnline
-                                                        ? const Color(
-                                                            0xFF4ADE80,
-                                                          )
+                                                        ? const Color(0xFF4ADE80)
                                                         : Colors.white70,
                                                     size: 14,
                                                   ),
@@ -985,8 +898,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                     style: const TextStyle(
                                                       color: Colors.white,
                                                       fontSize: 11.5,
-                                                      fontWeight:
-                                                          FontWeight.bold,
+                                                      fontWeight: FontWeight.bold,
                                                     ),
                                                   ),
                                                 ],
@@ -1000,55 +912,38 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                 // Tombol Edit Profil
                                                 InkWell(
                                                   onTap: _openEditProfilePage,
-                                                  borderRadius:
-                                                      BorderRadius.circular(20),
+                                                  borderRadius: BorderRadius.circular(20),
                                                   child: Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 10,
-                                                          vertical: 5,
-                                                        ),
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 5,
+                                                    ),
                                                     decoration: BoxDecoration(
                                                       color: Colors.white,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            20,
-                                                          ),
+                                                      borderRadius: BorderRadius.circular(20),
                                                       boxShadow: [
                                                         BoxShadow(
-                                                          color: Colors.black
-                                                              .withValues(
-                                                                alpha: 0.08,
-                                                              ),
+                                                          color: Colors.black.withValues(alpha: 0.08),
                                                           blurRadius: 6,
-                                                          offset: const Offset(
-                                                            0,
-                                                            2,
-                                                          ),
+                                                          offset: const Offset(0, 2),
                                                         ),
                                                       ],
                                                     ),
                                                     child: const Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
+                                                      mainAxisSize: MainAxisSize.min,
                                                       children: [
                                                         Icon(
                                                           Icons.edit_rounded,
-                                                          color: Color(
-                                                            0xFF0284C7,
-                                                          ),
+                                                          color: Color(0xFF0284C7),
                                                           size: 13,
                                                         ),
                                                         SizedBox(width: 4),
                                                         Text(
                                                           "Edit Profil",
                                                           style: TextStyle(
-                                                            color: Color(
-                                                              0xFF0284C7,
-                                                            ),
+                                                            color: Color(0xFF0284C7),
                                                             fontSize: 11.5,
-                                                            fontWeight:
-                                                                FontWeight.w800,
+                                                            fontWeight: FontWeight.w800,
                                                           ),
                                                         ),
                                                       ],
@@ -1061,44 +956,28 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                                 // Tombol Toggle Online/Offline
                                                 InkWell(
                                                   onTap: _toggleOnlineStatus,
-                                                  borderRadius:
-                                                      BorderRadius.circular(20),
+                                                  borderRadius: BorderRadius.circular(20),
                                                   child: Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 10,
-                                                          vertical: 5,
-                                                        ),
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 5,
+                                                    ),
                                                     decoration: BoxDecoration(
                                                       color: _isOnline
-                                                          ? Colors.black
-                                                                .withValues(
-                                                                  alpha: 0.22,
-                                                                )
-                                                          : const Color(
-                                                              0xFF10B981,
-                                                            ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            20,
-                                                          ),
+                                                          ? Colors.black.withValues(alpha: 0.22)
+                                                          : const Color(0xFF10B981),
+                                                      borderRadius: BorderRadius.circular(20),
                                                       border: Border.all(
-                                                        color: Colors.white
-                                                            .withValues(
-                                                              alpha: 0.4,
-                                                            ),
+                                                        color: Colors.white.withValues(alpha: 0.4),
                                                         width: 1,
                                                       ),
                                                     ),
                                                     child: Text(
-                                                      _isOnline
-                                                          ? "Ubah Offline"
-                                                          : "Online-kan",
+                                                      _isOnline ? "Ubah Offline" : "Online-kan",
                                                       style: const TextStyle(
                                                         color: Colors.white,
                                                         fontSize: 11.5,
-                                                        fontWeight:
-                                                            FontWeight.bold,
+                                                        fontWeight: FontWeight.bold,
                                                       ),
                                                     ),
                                                   ),
@@ -1122,21 +1001,17 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                             Container(
                               padding: const EdgeInsets.all(15),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF1E293B)
-                                    : Colors.white,
+                                color: isDark ? const Color(0xFF1E293B) : Colors.white,
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
                                   color: isDark
                                       ? const Color(0xFF334155)
-                                      : const Color(0xFFBAE6FD)
-                                            .withValues(alpha: 0.6),
+                                      : const Color(0xFFBAE6FD).withValues(alpha: 0.6),
                                   width: 1.2,
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFF0284C7)
-                                        .withValues(alpha: 0.05),
+                                    color: const Color(0xFF0284C7).withValues(alpha: 0.05),
                                     blurRadius: 10,
                                     offset: const Offset(0, 3),
                                   ),
@@ -1146,18 +1021,15 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
                                       Row(
                                         children: [
                                           Container(
                                             padding: const EdgeInsets.all(5),
                                             decoration: BoxDecoration(
-                                              color: const Color(0xFF0284C7)
-                                                  .withValues(alpha: 0.12),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
+                                              color: const Color(0xFF0284C7).withValues(alpha: 0.12),
+                                              borderRadius: BorderRadius.circular(8),
                                             ),
                                             child: const Icon(
                                               Icons.badge_rounded,
@@ -1196,9 +1068,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                   const SizedBox(height: 12),
                                   Divider(
                                     height: 1,
-                                    color: isDark
-                                        ? const Color(0xFF334155)
-                                        : const Color(0xFFF1F5F9),
+                                    color: isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9),
                                   ),
                                   const SizedBox(height: 12),
                                   _infoItem(
@@ -1230,9 +1100,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                   _infoItem(
                                     icon: Icons.phone_rounded,
                                     label: 'Telepon / WhatsApp',
-                                    value: doctorTelepon.isNotEmpty
-                                        ? doctorTelepon
-                                        : 'Belum diisi',
+                                    value: doctorTelepon.isNotEmpty ? doctorTelepon : 'Belum diisi',
                                     isDark: isDark,
                                   ),
                                 ],
@@ -1242,536 +1110,315 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                             const SizedBox(height: 14),
 
                             // STATISTIK KILAT
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _statCard(
-                                    isDark: isDark,
-                                    icon: Icons.forum_rounded,
-                                    color: const Color(0xFF0284C7),
-                                    label: 'Pesan Masuk',
-                                    value: 'Real-Time',
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: _statCard(
-                                    isDark: isDark,
-                                    icon: Icons.verified_user_rounded,
-                                    color: const Color(0xFF10B981),
-                                    label: 'Keamanan',
-                                    value: 'Firebase Auth',
-                                  ),
-                                ),
-                              ],
+                            _statCard(
+                              isDark: isDark,
+                              icon: Icons.forum_rounded,
+                              color: const Color(0xFF0284C7),
+                              label: 'Pesan Masuk',
+                              value: 'Real-Time',
                             ),
 
-                            const SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
-                            // JUDUL DAFTAR CHAT PASIEN
-                            Row(
+                    // JUDUL DAFTAR CHAT PASIEN
+                    Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0284C7),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          "Konsultasi Pasien",
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    // STREAM DAFTAR CHAT PASIEN REAL-TIME
+                    StreamBuilder<List<ChatRoom>>(
+                      stream: ChatService.instance.getDoctorChatsStream(
+                        doctorName,
+                        doctorId: doctorUid,
+                      ),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !snapshot.hasData) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 30),
+                            child: Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                          );
+                        }
+
+                        final chatRooms = snapshot.data ?? [];
+
+                        if (chatRooms.isEmpty) {
+                          return Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 36,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF1E293B)
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isDark
+                                    ? const Color(0xFF334155)
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Container(
-                                  width: 4,
-                                  height: 16,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF0284C7),
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
+                                Icon(
+                                  Icons.chat_bubble_outline_rounded,
+                                  size: 44,
+                                  color: isDark
+                                      ? const Color(0xFF475569)
+                                      : const Color(0xFF94A3B8),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(height: 10),
                                 Text(
-                                  "Konsultasi Pasien",
+                                  "Belum Ada Percakapan Pasien",
                                   style: TextStyle(
-                                    fontSize: 15,
                                     fontWeight: FontWeight.bold,
+                                    fontSize: 14,
                                     color: isDark
                                         ? Colors.white
                                         : const Color(0xFF0F172A),
                                   ),
                                 ),
-                                const Spacer(),
-                                // TOMBOL TES NOTIFIKASI POP-UP PESAN PASIEN
-                                InkWell(
-                                  onTap: () {
-                                    NotificationService.instance
-                                        .showPatientChatNotification(
-                                          context: context,
-                                          patientName: "Valentino (Pasien)",
-                                          message: "Dok, tekanan darah saya pagi ini 128/82 mmHg, apakah aman?",
-                                          patientPhoto:
-                                              "assets/images/profile_woman.png",
-                                          doctorName: doctorName,
-                                          doctorPhoto: doctorPhoto,
-                                        );
-                                  },
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF0284C7)
-                                          .withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: const Color(0xFF0284C7)
-                                            .withValues(alpha: 0.35),
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.notifications_active_rounded,
-                                          size: 11,
-                                          color: Color(0xFF0284C7),
-                                        ),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          "Tes Pop-up Chat",
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFF0284C7),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF10B981)
-                                        .withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.circle,
-                                        size: 7,
-                                        color: Color(0xFF10B981),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        "Live",
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF10B981),
-                                        ),
-                                      ),
-                                    ],
+                                const SizedBox(height: 4),
+                                Text(
+                                  _isOnline
+                                      ? "Pesan konsultasi dari pasien akan langsung muncul di sini secara real-time."
+                                      : "Anda sedang offline. Pasien tetap dapat meninggalkan pesan chat, dan akan muncul di sini.",
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: isDark
+                                        ? const Color(0xFF94A3B8)
+                                        : const Color(0xFF64748B),
                                   ),
                                 ),
                               ],
                             ),
+                          );
+                        }
 
-                            const SizedBox(height: 10),
+                        return ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: chatRooms.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final room = chatRooms[index];
+                            final hasUnread = room.unreadCountDoctor > 0;
 
-                            // STREAM DAFTAR CHAT PASIEN REAL-TIME
-                            StreamBuilder<List<ChatRoom>>(
-                              stream: ChatService.instance.getDoctorChatsStream(
-                                doctorName,
-                                doctorId: doctorUid,
+                            return Container(
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF1E293B)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: hasUnread
+                                      ? const Color(0xFF0284C7)
+                                      : (isDark
+                                          ? const Color(0xFF334155)
+                                          : const Color(0xFFE2E8F0)),
+                                  width: hasUnread ? 1.5 : 1,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: isDark ? 0.2 : 0.03,
+                                    ),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
                               ),
-                              builder: (context, snapshot) {
-                                if (snapshot.connectionState ==
-                                        ConnectionState.waiting &&
-                                    !snapshot.hasData) {
-                                  return const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 30),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
+                                ),
+                                leading: Stack(
+                                  children: [
+                                    ProfileService.buildPatientAvatar(
+                                      photo: room.patientPhoto,
+                                      width: 44,
+                                      height: 44,
+                                      isDark: isDark,
                                     ),
-                                  );
-                                }
-
-                                final chatRooms = snapshot.data ?? [];
-
-                                if (chatRooms.isEmpty) {
-                                  return Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
-                                      vertical: 36,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? const Color(0xFF1E293B)
-                                          : Colors.white,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(
-                                        color: isDark
-                                            ? const Color(0xFF334155)
-                                            : const Color(0xFFE2E8F0),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.chat_bubble_outline_rounded,
-                                          size: 44,
-                                          color: isDark
-                                              ? const Color(0xFF475569)
-                                              : const Color(0xFF94A3B8),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Text(
-                                          "Belum Ada Percakapan Pasien",
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                            color: isDark
-                                                ? Colors.white
-                                                : const Color(0xFF0F172A),
+                                    if (hasUnread)
+                                      Positioned(
+                                        top: 0,
+                                        right: 0,
+                                        child: Container(
+                                          width: 11,
+                                          height: 11,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF0284C7),
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: isDark
+                                                  ? const Color(0xFF1E293B)
+                                                  : Colors.white,
+                                              width: 1.8,
+                                            ),
                                           ),
                                         ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          _isOnline
-                                              ? "Pesan konsultasi dari pasien akan langsung muncul di sini secara real-time."
-                                              : "Anda sedang offline. Pasien tetap dapat meninggalkan pesan chat, dan akan muncul di sini.",
-                                          textAlign: TextAlign.center,
+                                      ),
+                                  ],
+                                ),
+                                title: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        room.patientName.isNotEmpty
+                                            ? room.patientName
+                                            : "Pasien HeartCare",
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: hasUnread
+                                              ? FontWeight.bold
+                                              : FontWeight.w600,
+                                          color: isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      room.lastMessageTimeFormatted,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: hasUnread
+                                            ? const Color(0xFF0284C7)
+                                            : (isDark
+                                                ? const Color(0xFF94A3B8)
+                                                : const Color(0xFF64748B)),
+                                        fontWeight: hasUnread
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                subtitle: Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          room.lastMessage.isNotEmpty
+                                              ? room.lastMessage
+                                              : "Klik untuk membuka percakapan",
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             fontSize: 12,
-                                            color: isDark
-                                                ? const Color(0xFF94A3B8)
-                                                : const Color(0xFF64748B),
+                                            color: hasUnread
+                                                ? (isDark
+                                                    ? Colors.white
+                                                    : const Color(0xFF0F172A))
+                                                : (isDark
+                                                    ? const Color(0xFF94A3B8)
+                                                    : const Color(0xFF64748B)),
+                                            fontWeight: hasUnread
+                                                ? FontWeight.w600
+                                                : FontWeight.normal,
+                                          ),
+                                        ),
+                                      ),
+                                      if (hasUnread) ...[
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF0284C7),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '${room.unreadCountDoctor} baru',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
                                       ],
+                                    ],
+                                  ),
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Color(0xFF94A3B8),
+                                  size: 20,
+                                ),
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          KonsultasiDokterPage(
+                                        chatId: room.id,
+                                        isDoctorView: true,
+                                        doctorName: room.doctorName,
+                                        doctorPhoto: room.doctorPhoto,
+                                        doctorSpecialty: room.doctorSpecialty,
+                                        patientName: room.patientName,
+                                        patientId: room.patientId,
+                                        patientPhoto: room.patientPhoto,
+                                        doctorId: room.doctorId.isNotEmpty
+                                            ? room.doctorId
+                                            : doctorUid,
+                                      ),
                                     ),
                                   );
-                                }
-
-                                return ListView.separated(
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  itemCount: chatRooms.length,
-                                  separatorBuilder: (context, index) =>
-                                      const SizedBox(height: 8),
-                                  itemBuilder: (context, index) {
-                                    final room = chatRooms[index];
-                                    final hasUnread =
-                                        room.unreadCountDoctor > 0;
-
-                                    return Container(
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? const Color(0xFF1E293B)
-                                            : Colors.white,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(
-                                          color: hasUnread
-                                              ? const Color(0xFF0284C7)
-                                              : (isDark
-                                                    ? const Color(0xFF334155)
-                                                    : const Color(0xFFE2E8F0)),
-                                          width: hasUnread ? 1.5 : 1,
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: isDark ? 0.2 : 0.03,
-                                            ),
-                                            blurRadius: 6,
-                                            offset: const Offset(0, 2),
-                                          ),
-                                        ],
-                                      ),
-                                      child: ListTile(
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 4,
-                                            ),
-                                        leading: Stack(
-                                          children: [
-                                            Container(
-                                              width: 46,
-                                              height: 46,
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? const Color(0xFF0F2B3E)
-                                                    : const Color(0xFFE0F2FE),
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: hasUnread
-                                                      ? const Color(0xFF0284C7)
-                                                      : (isDark
-                                                            ? const Color(
-                                                                0xFF334155,
-                                                              )
-                                                            : const Color(
-                                                                0xFFBAE6FD,
-                                                              )),
-                                                  width: hasUnread ? 2 : 1.2,
-                                                ),
-                                              ),
-                                              clipBehavior: Clip.antiAlias,
-                                              child:
-                                                  ProfileService.buildPatientImage(
-                                                    room.patientPhoto,
-                                                    patientId: room.patientId,
-                                                    width: 46,
-                                                    height: 46,
-                                                    isDark: isDark,
-                                                  ),
-                                            ),
-                                            if (hasUnread)
-                                              Positioned(
-                                                top: 0,
-                                                right: 0,
-                                                child: Container(
-                                                  width: 12,
-                                                  height: 12,
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(
-                                                      0xFF0284C7,
-                                                    ),
-                                                    shape: BoxShape.circle,
-                                                    border: Border.all(
-                                                      color: isDark
-                                                          ? const Color(
-                                                              0xFF1E293B,
-                                                            )
-                                                          : Colors.white,
-                                                      width: 1.8,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                        title: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                room.patientName.isNotEmpty
-                                                    ? room.patientName
-                                                    : "Pasien HeartCare",
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: hasUnread
-                                                      ? FontWeight.bold
-                                                      : FontWeight.w600,
-                                                  color: isDark
-                                                      ? Colors.white
-                                                      : const Color(0xFF0F172A),
-                                                ),
-                                              ),
-                                            ),
-                                            Text(
-                                              room.lastMessageTimeFormatted,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: hasUnread
-                                                    ? const Color(0xFF0284C7)
-                                                    : (isDark
-                                                          ? const Color(
-                                                              0xFF94A3B8,
-                                                            )
-                                                          : const Color(
-                                                              0xFF64748B,
-                                                            )),
-                                                fontWeight: hasUnread
-                                                    ? FontWeight.bold
-                                                    : FontWeight.normal,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        subtitle: Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 3,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  room.lastMessage.isNotEmpty
-                                                      ? room.lastMessage
-                                                      : "Klik untuk membuka percakapan",
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: hasUnread
-                                                        ? (isDark
-                                                              ? Colors.white
-                                                              : const Color(
-                                                                  0xFF0F172A,
-                                                                ))
-                                                        : (isDark
-                                                              ? const Color(
-                                                                  0xFF94A3B8,
-                                                                )
-                                                              : const Color(
-                                                                  0xFF64748B,
-                                                                )),
-                                                    fontWeight: hasUnread
-                                                        ? FontWeight.w600
-                                                        : FontWeight.normal,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (hasUnread) ...[
-                                                const SizedBox(width: 6),
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 7,
-                                                        vertical: 2,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(
-                                                      0xFF0284C7,
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          10,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    '${room.unreadCountDoctor} baru',
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 9.5,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.videocam_rounded,
-                                                color: Color(0xFF0284C7),
-                                                size: 22,
-                                              ),
-                                              tooltip: "Mulai Video Call dengan Pasien",
-                                              onPressed: () async {
-                                                final callId = await CallService
-                                                    .instance
-                                                    .createCallSession(
-                                                      callerName:
-                                                          room.doctorName,
-                                                      callerPhoto:
-                                                          room.doctorPhoto,
-                                                      callerRole: 'doctor',
-                                                      receiverRole: 'patient',
-                                                      doctorId: room.doctorId,
-                                                      doctorName:
-                                                          room.doctorName,
-                                                      doctorPhoto:
-                                                          room.doctorPhoto,
-                                                      doctorSpecialty:
-                                                          room.doctorSpecialty,
-                                                      patientId: room.patientId,
-                                                      patientName:
-                                                          room.patientName,
-                                                      patientPhoto:
-                                                          room.patientPhoto,
-                                                      chatId: room.id,
-                                                    );
-                                                if (context.mounted) {
-                                                  Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (context) =>
-                                                          VideoCallPage(
-                                                            callId: callId,
-                                                            isCaller: true,
-                                                            isDoctorView: true,
-                                                            doctorId:
-                                                                room.doctorId,
-                                                            doctorName:
-                                                                room.doctorName,
-                                                            doctorPhoto: room
-                                                                .doctorPhoto,
-                                                            doctorSpecialty: room
-                                                                .doctorSpecialty,
-                                                            patientName: room
-                                                                .patientName,
-                                                            patientPhoto: room
-                                                                .patientPhoto,
-                                                            patientId:
-                                                                room.patientId,
-                                                            chatId: room.id,
-                                                          ),
-                                                    ),
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                            const Icon(
-                                              Icons.chevron_right_rounded,
-                                              color: Color(0xFF94A3B8),
-                                              size: 20,
-                                            ),
-                                          ],
-                                        ),
-                                        onTap: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  KonsultasiDokterPage(
-                                                    chatId: room.id,
-                                                    isDoctorView: true,
-                                                    doctorName: room.doctorName,
-                                                    doctorPhoto:
-                                                        room.doctorPhoto,
-                                                    doctorSpecialty:
-                                                        room.doctorSpecialty,
-                                                    patientName:
-                                                        room.patientName,
-                                                    patientId: room.patientId,
-                                                    patientPhoto:
-                                                        room.patientPhoto,
-                                                    doctorId:
-                                                        room.doctorId.isNotEmpty
-                                                        ? room.doctorId
-                                                        : doctorUid,
-                                                  ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    );
-                                  },
-                                );
-                              },
-                            ),
-
-                            const SizedBox(height: 24),
-                          ],
-                        ),
-                      ),
+                                },
+                              ),
+                            );
+                          },
+                        );
+                      },
                     ),
+
+                    const SizedBox(height: 24),
+                  ],
+                ),
+              ),
+            ),
             ],
           ),
         ),
