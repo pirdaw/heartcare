@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
-import '../services/chat_service.dart';
+import '../widgets/auth_gate.dart';
 import '../widgets/heartcare_auth_widgets.dart';
-import 'doctor_dashboard_page.dart';
 import 'forgot_password_page.dart';
-import 'home_page.dart';
 import 'signup_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -92,22 +90,15 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    final role = await AuthService.instance.getUserRole();
-    if (!mounted) return;
-
-    if (role == 'doctor' || _isDoctorMode) {
-      ChatService.instance.setActiveRole('doctor');
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const DoctorDashboardPage()),
-      );
-    } else {
-      ChatService.instance.setActiveRole('patient');
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const HomePage()),
-      );
-    }
+    // Autentikasi berhasil. Bersihkan seluruh tumpukan navigasi lama (navigation stack)
+    // dan serahkan penentuan dashboard (Admin, Dokter, atau Pasien) sepenuhnya kepada
+    // AuthGate sebagai single source of truth untuk mencegah portal tercampur atau kembali
+    // ke halaman lama saat ditekan back.
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const AuthGate()),
+      (route) => false,
+    );
   }
 
   void _showErrorSnackBar(String message) {

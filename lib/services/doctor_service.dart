@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,36 +19,61 @@ class DoctorService {
 
   static const String _prefKeyDoctors = 'heartcare_registered_doctors_v2';
 
-  /// Cek apakah suatu dokumen adalah akun dokter
+  /// Cek apakah suatu dokumen adalah akun dokter.
+  /// Pengidentifikasian akun dokter bersifat aman dan strictly role-based:
+  /// - Dokumen dengan role 'patient' dipastikan BUKAN dokter.
+  /// - Tidak pernah mengidentifikasi akun sebagai dokter HANYA berdasarkan nama ("dr.") atau email ("...dokter...").
   static bool isDoctorDocument(Map<String, dynamic> data) {
     final role = (data['role'] as String? ?? '').trim().toLowerCase();
+
+    // 1. Jika eksplisit pasien, BUKAN dokumen dokter
+    if (role == 'patient') return false;
+
+    // 2. Jika eksplisit dokter, adalah dokumen dokter
     if (role == 'doctor' || role == 'dokter') return true;
 
-    final spesialis = (data['spesialis'] as String? ?? '').trim();
-    if (spesialis.isNotEmpty) return true;
+    // 3. Khusus legacy dokter utama: dr. Kavalera Valent, S.T.
+    // Wajib memiliki awalan gelar dokter ("dr.") serta gelar "S.T."
+    final rawName =
+        (data['nama'] as String? ?? data['name'] as String? ?? '').toLowerCase();
+    final bool hasDrPrefix =
+        rawName.startsWith('dr.') || rawName.startsWith('dr ');
+    final bool hasValentOrKavalera =
+        rawName.contains('valent') || rawName.contains('kavalera');
+    final bool hasDegreeST =
+        rawName.contains('s.t') ||
+            rawName.contains('s.t.') ||
+            rawName.contains(', st');
 
-    final sip = (data['sip'] as String? ?? '').trim();
-    if (sip.isNotEmpty) return true;
-
-    final nama = (data['nama'] as String? ?? '').trim().toLowerCase();
-    if (nama.startsWith('dr.') ||
-        nama.startsWith('dr ') ||
-        nama.contains('dokter')) {
+    if (hasDrPrefix && hasValentOrKavalera && hasDegreeST) {
       return true;
     }
 
-    final email = (data['email'] as String? ?? '').trim().toLowerCase();
-    if (email.contains('dokter') || email.contains('doctor')) {
-      return true;
+    // 4. Jika role belum/tidak diisi (dokumen tanpa field role):
+    // Hanya dianggap dokter jika memiliki SIP dan spesialisasi medis valid,
+    // dan BUKAN hanya karena nama berawalan "dr." atau email mengandung kata "dokter".
+    if (role.isEmpty) {
+      final sip = (data['sip'] as String? ?? '').trim();
+      final spesialis = (data['spesialis'] as String? ?? '').trim();
+      if (sip.isNotEmpty && spesialis.isNotEmpty) {
+        return true;
+      }
     }
 
     return false;
   }
 
   /// Cek apakah suatu dokumen adalah akun dokter aktif yang dipertahankan
-  /// Sesuai permintaan: saat ini hanya akun dokter utama paling bawah
-  /// (yaitu dr.Kavalera Valent, S.T.,...) yang aktif dipakai di sistem.
+  /// dan valid untuk ditampilkan kepada pasien.
+  /// - Tidak boleh berupa dokumen dummy / placeholder (ID dummy_, dr_valent_, dll).
+  /// - Menghormati status aktif: jika `isActive == false`, dokter tidak aktif (tidak ditampilkan).
+  /// - Akun dokter dengan SIP pending / kosong tetap valid sebagai dokter aktif jika role == 'doctor' dan isActive != false.
+  /// - Tetap mempertahankan kompatibilitas dokter utama lama (dr. Kavalera Valent, S.T.).
   static bool isTargetActiveDoctor(Map<String, dynamic> data, String id) {
+    // 1. Dokumen harus berupa dokumen dokter
+    if (!isDoctorDocument(data)) return false;
+
+    // 2. Abaikan ID dummy / testing
     final cleanId = id.trim().toLowerCase();
     if (cleanId.startsWith('dr_valent_') ||
         cleanId.startsWith('dummy_') ||
@@ -66,12 +90,18 @@ class DoctorService {
         .trim();
     final nama = rawName.toLowerCase();
 
-    // 1. Abaikan akun placeholder / default HeartCare
+    // 3. Abaikan akun placeholder / default HeartCare
     if (nama.contains('heartcare') || nama == 'dr. dokter heartcare') {
       return false;
     }
 
-    // 2. Akun dokter aktif yang dipertahankan:
+    // 4. Periksa status aktif akun (deaktivasi)
+    final dynamic isActiveVal = data['isActive'] ?? data['active'];
+    if (isActiveVal is bool && !isActiveVal) {
+      return false;
+    }
+
+    // 5. Akun dokter aktif yang dipertahankan:
     // Jika dokter lama Valent / Kavalera, wajib memiliki gelar S.T.
     final bool hasValentOrKavalera =
         nama.contains('valent') || nama.contains('kavalera');
@@ -82,13 +112,31 @@ class DoctorService {
       return hasDegreeST;
     }
 
-    // Akun dokter yang mendaftar resmi dengan SIP dan role doctor
-    final sip = (data['sip'] as String? ?? '').trim();
+    // 6. Akun dokter yang mendaftar resmi dengan role doctor / dokter
     final role = (data['role'] as String? ?? '').trim().toLowerCase();
-    if ((role == 'doctor' || role == 'dokter') && sip.isNotEmpty) {
+    if (role == 'doctor' || role == 'dokter') {
       return true;
     }
 
+    // 7. Akun legacy tanpa role namun memiliki SIP & spesialis valid
+    final sip = (data['sip'] as String? ?? '').trim();
+    final spesialis = (data['spesialis'] as String? ?? '').trim();
+    if (sip.isNotEmpty && spesialis.isNotEmpty) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /// Cek apakah akun dokter berstatus nonaktif (isActive: false atau active: false).
+  static bool isDoctorDeactivated(Map<String, dynamic> data) {
+    final dynamic isActiveVal = data['isActive'] ?? data['active'];
+    if (isActiveVal is bool && !isActiveVal) {
+      return true;
+    }
+    if (isActiveVal is String && isActiveVal.trim().toLowerCase() == 'false') {
+      return true;
+    }
     return false;
   }
 
@@ -98,8 +146,9 @@ class DoctorService {
     return isTargetActiveDoctor(data, id);
   }
 
-  /// Bersihkan data dokter dummy dan akun dokter lama dari Cache Lokal dan Firestore,
-  /// hanya menyisakan akun dokter utama aktif (dr.Kavalera Valent, S.T.,...).
+  /// Bersihkan data dokter dummy dan akun dokter lama dari Cache Lokal (SharedPreferences).
+  /// AMAN: Metode ini TIDAK PERNAH memanggil delete() pada Firestore secara otomatis
+  /// untuk mencegah risiko kehilangan data pasien, konsultasi, chat, maupun akun dokter nonaktif.
   Future<void> cleanupDummyDoctors() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -128,53 +177,6 @@ class DoctorService {
 
       final encoded = cleanList.map((e) => jsonEncode(e)).toList();
       await prefs.setStringList(_prefKeyDoctors, encoded);
-
-      // Bersihkan dari Firestore (koleksi users dan doctors)
-      try {
-        final usersSnap = await _firestore.collection('users').get();
-        for (final doc in usersSnap.docs) {
-          final data = doc.data();
-          if (isDoctorDocument(data) ||
-              doc.id.startsWith('dr_valent_') ||
-              doc.id.startsWith('dummy_')) {
-            if (!isTargetActiveDoctor(data, doc.id)) {
-              try {
-                await doc.reference.delete();
-                debugPrint(
-                  '[DoctorService] Berhasil menghapus user dokter lama: ${doc.id} (${data['nama']})',
-                );
-              } catch (e) {
-                debugPrint(
-                  '[DoctorService] Info delete user doc ${doc.id}: $e',
-                );
-              }
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('[DoctorService] Info cleanup users Firestore: $e');
-      }
-
-      try {
-        final doctorsSnap = await _firestore.collection('doctors').get();
-        for (final doc in doctorsSnap.docs) {
-          final data = doc.data();
-          if (!isTargetActiveDoctor(data, doc.id)) {
-            try {
-              await doc.reference.delete();
-              debugPrint(
-                '[DoctorService] Berhasil menghapus doctor doc lama: ${doc.id} (${data['nama']})',
-              );
-            } catch (e) {
-              debugPrint(
-                '[DoctorService] Info delete doctor doc ${doc.id}: $e',
-              );
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('[DoctorService] Info cleanup doctors Firestore: $e');
-      }
     } catch (e) {
       debugPrint('[DoctorService] Gagal membersihkan dummy doctors: $e');
     }
@@ -229,6 +231,7 @@ class DoctorService {
     }
 
     final bool isOnline = data['isOnline'] as bool? ?? true;
+    final bool isActive = data['isActive'] as bool? ?? true;
     final String email = (data['email'] as String? ?? '').trim();
     final String telepon =
         ((data['telepon'] ??
@@ -252,6 +255,7 @@ class DoctorService {
       'jenisKelamin': jenisKelamin,
       'tentang': tentang,
       'isOnline': isOnline,
+      'isActive': isActive,
       'email': email,
       'telepon': telepon,
       'noWa': telepon,
@@ -355,6 +359,7 @@ class DoctorService {
         'tentang': normalized['tentang'],
         'foto': normalized['foto'],
         'isOnline': normalized['isOnline'],
+        'isActive': normalized['isActive'],
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -540,6 +545,11 @@ class DoctorService {
               existingDoc.data() != null)
           ? existingDoc.data()!
           : {};
+
+      if (isDoctorDeactivated(existingData)) {
+        debugPrint('[DoctorService] Tidak mengaktifkan kembali dokter nonaktif untuk $uid');
+        return false;
+      }
 
       String doctorName =
           displayName ?? existingData['nama'] ?? 'dr. Dokter HeartCare';

@@ -6,7 +6,7 @@ allprojects {
 }
 
 rootProject.extra.apply {
-    set("compileSdkVersion", 36)
+    set("compileSdkVersion", 37)
     set("minSdkVersion", 24)
     set("targetSdkVersion", 35)
 }
@@ -30,7 +30,7 @@ subprojects {
         val configureAction: Project.() -> Unit = {
             plugins.withId("com.android.library") {
                 extensions.configure<com.android.build.gradle.LibraryExtension> {
-                    compileSdk = 36
+                    compileSdk = 37
                     defaultConfig {
                         minSdk = 24
                     }

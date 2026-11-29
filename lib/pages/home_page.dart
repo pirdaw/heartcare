@@ -17,6 +17,8 @@ import '../services/notification_service.dart';
 import '../services/chat_service.dart';
 import '../services/language_service.dart';
 import '../services/chat_notification_service.dart';
+import '../services/article_service.dart';
+import '../pages/admin/models/admin_models.dart';
 import '../widgets/chat_notification_sheet.dart';
 
 class HomePage extends StatefulWidget {
@@ -32,6 +34,35 @@ class _HomePageState extends State<HomePage> {
   final HealthReminderController _reminderController =
       HealthReminderController();
 
+  bool _isLoadingFeaturedArticles = true;
+  String? _featuredArticlesError;
+  List<AdminArticleModel> _featuredArticles = [];
+
+  Future<void> _loadFeaturedArticles() async {
+    setState(() {
+      _isLoadingFeaturedArticles = true;
+      _featuredArticlesError = null;
+    });
+
+    try {
+      final results = await ArticleService.instance
+          .getPublishedFeaturedArticles(limit: 2);
+      if (mounted) {
+        setState(() {
+          _featuredArticles = results;
+          _isLoadingFeaturedArticles = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _featuredArticlesError = e.toString();
+          _isLoadingFeaturedArticles = false;
+        });
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +70,7 @@ class _HomePageState extends State<HomePage> {
     ChatNotificationService.instance.currentAppRole = ChatSenderRole.patient;
     UserProfileService.instance.addListener(_onProfileChanged);
     _reminderController.addListener(_onReminderChanged);
+    _loadFeaturedArticles();
 
     // Otomatis munculkan notifikasi pop-up melayang di atas layar HP saat aplikasi dibuka
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1701,157 +1733,37 @@ class _HomePageState extends State<HomePage> {
 
                                   const SizedBox(height: 10),
 
-                                  _featuredArticleItem(
-                                    context,
-                                    imageUrl: 'assets/images/jantung_koroner_edukasi.jpg',
-                                    category: tr(
-                                      'Penyakit Jantung',
-                                      'Heart Disease',
-                                    ),
-                                    title: tr(
-                                      'Mengenal Penyakit Jantung Koroner: Gejala & Pencegahan Dini',
-                                      'Understanding Coronary Heart Disease: Symptoms & Early Prevention',
-                                    ),
-                                    duration: tr('6 menit baca', '6 min read'),
-                                    content: 'Penyakit jantung koroner (PJK) terjadi akibat penyempitan arteri koroner oleh penumpukan plak ateroma kolesterol (aterosklerosis). Pelajari tanda khas angina pectoris, 7 faktor risiko utama menurut kajian jurnal medis, serta protokol pencegahan dini untuk melindungi fungsi jantung Anda.',
-                                    isDark: isDark,
-                                  ),
-
-                                  const SizedBox(height: 10),
-
-                                  _featuredArticleItem(
-                                    context,
-                                    imageUrl: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=500',
-                                    category: tr('Pola Hidup', 'Lifestyle'),
-                                    title: tr(
-                                      '5 Pilihan Makanan Sehat Terbaik untuk Kekuatan Jantung Anda',
-                                      '5 Best Healthy Food Choices for Heart Strength',
-                                    ),
-                                    duration: tr('5 menit baca', '5 min read'),
-                                    description: 'Kajian ilmiah berbasis riset mengenai 5 bahan pangan fungsional kaya kalium, kalsium, zinc, dan antioksidan untuk mendukung kekuatan otot jantung serta kelenturan pembuluh darah.',
-                                    content:
-                                        'Penyakit jantung dan hipertensi (tekanan darah tinggi, sistolik ≥140 mmHg dan diastolik ≥90 mmHg) merupakan salah satu masalah kesehatan global terbesar yang dijuluki sebagai "silent killer" karena kerap berkembang tanpa gejala khusus (WHO, 2023; Pebrisiana et al., 2022). Peningkatan tekanan darah secara terus-menerus memberikan beban kerja berlebih pada pompa jantung dan dapat merusak dinding arteri, memicu disfungsi endotel vaskular, aterosklerosis, gagal jantung, hingga penyakit jantung koroner (Suciana et al., 2024; Lioncu & Mamlukah, 2023; Kifle et al., 2022).\n\n'
-                                        'Pencegahan hipertensi dan perlindungan kekuatan jantung membutuhkan pendekatan komprehensif non-farmakologis melalui penerapan gaya hidup sehat serta modifikasi pola makan bergizi seimbang (Verma et al., 2021). Konsumsi bahan pangan alami fungsional yang kaya akan zat gizi mikro esensial—terutama kalium, kalsium, zinc, dan vitamin A (beta-karoten)—serta senyawa antioksidan bioaktif terbukti berperan signifikan dalam mendukung kesehatan pembuluh darah dan fungsi pemompaan jantung.\n\n'
-                                        'CATATAN EDUKASI & MEDIS PENTING:\n'
-                                        'Bahan makanan sehat dan pangan fungsional berfungsi sebagai faktor nutrisi pendukung dalam upaya pencegahan (preventif) dan pemeliharaan kesehatan pembuluh darah serta kekuatan fungsi jantung. Makanan sehat BUKAN merupakan obat medis dan TIDAK dimaksudkan untuk menyembuhkan atau mengobati penyakit jantung maupun hipertensi. Pengelolaan medis, pemeriksaan tekanan darah secara berkala, dan kepatuhan terhadap anjuran tenaga medis/dokter tetap menjadi pilar utama yang tidak dapat digantikan.\n\n'
-                                        'Berikut adalah 5 pilihan makanan sehat terbaik berbasis riset ilmiah beserta bukti kandungan gizi akurat dan mekanisme fisiologisnya bagi kesehatan kardiovaskular:\n\n'
-                                        '1. Labu Kuning (Cucurbita moschata Durch)\n'
-                                        'Labu kuning merupakan bahan pangan lokal fungsional bernilai gizi tinggi dengan potensi besar dalam mendukung regulasi tekanan darah dan kesehatan vaskular (Inosenshia et al., 2024; Maryanto & Wening, 2023).\n'
-                                        '• Kandungan Zat Gizi (per 100 gram daging buah segar, Tabel Komposisi Pangan Indonesia / Kemenkes RI, 2020):\n'
-                                        '  - Kalium: 220 mg\n'
-                                        '  - Kalsium: 40 mg\n'
-                                        '  - Zinc: 1,5 mg\n'
-                                        '  - Beta-Karoten: 1.569 mcg\n'
-                                        '  - Serat Pangan: 2,7 gram\n'
-                                        '  - Energi: 51 kkal; Protein: 1,7 gram; Lemak: 0,5 gram\n'
-                                        '• Mekanisme Biologis & Manfaat Kesehatan:\n'
-                                        '  Ekstrak daging labu kuning mengandung flavonoid total sebesar 8,8 mg/g Quercetin Equivalent (QE) (Erwiyani et al., 2022). Flavonoid membantu merangsang sintesis dan pelepasan molekul Nitric Oxide (NO) yang memicu relaksasi otot dinding arteri (vasodilatasi) serta menghambat aktivitas Angiotensin-Converting Enzyme (ACE) guna mengontrol resistensi vaskular (Fajrani et al., 2023; Grande et al., 2016 dalam Afrianti et al., 2020). Selain itu, kandungan beta-karoten yang tinggi berfungsi sebagai provitamin A dan antioksidan poten yang melindungi membran sel pembuluh darah dari stres oksidatif serta mengaktifkan enzim glutation S-transferase (Amalia & Triyono, 2018; Lismawati et al., 2021).\n'
-                                        '• Bukti Riset Ilmiah:\n'
-                                        '  Penelitian kuasi-eksperimental oleh Yohandrey et al. (2023) menunjukkan bahwa pemberian olahan puding labu kuning pada kelompok hipertensi terbukti menurunkan rata-rata tekanan darah sistolik/diastolik sebesar 20,35 / 8,05 mmHg secara signifikan (p < 0,05). Serat alami labu kuning juga mendukung penyerapan lipid di saluran cerna guna mengurangi risiko aterosklerosis.\n\n'
-                                        '2. Oatmeal (Avena sativa)\n'
-                                        'Oatmeal merupakan serealia gandum utuh yang kaya serat larut air dan mikronutrien esensial pelindung fungsi kardiovaskular (Kaya et al., 2022; Bouchard et al., 2022).\n'
-                                        '• Kandungan Zat Gizi (per 100 gram rolled oat, USDA FoodData Central, 2022):\n'
-                                        '  - Kalium: 350 mg\n'
-                                        '  - Kalsium: 46 mg\n'
-                                        '  - Zinc: 2,74 mg\n'
-                                        '  - Serat Pangan: 9,7 gram\n'
-                                        '  - Protein: 13,5 gram; Karbohidrat: 68,7 gram; Lemak: 5,89 gram\n'
-                                        '  - Energi: 382 kkal; Natrium: hanya 1 mg\n'
-                                        '• Mekanisme Biologis & Manfaat Kesehatan:\n'
-                                        '  Oatmeal kaya akan serat larut beta-glukan (β-glukan) yang mengalami fermentasi oleh mikrobiota usus besar menghasilkan asam lemak rantai pendek (SCFA). Proses ini terbukti menurunkan kadar kolesterol jahat (LDL-C) dan menstabilkan gula darah tanpa menurunkan kolesterol baik (HDL-C) (Sava, 2023; Wiryani & Yustiantara, 2023).\n'
-                                        '• Bukti Riset Ilmiah:\n'
-                                        '  Penelitian oleh Raj et al. (2024) membuktikan bahwa diet berbasis protein oat secara signifikan menurunkan tekanan darah, mencegah remodeling patologis dan disfungsi ventrikel jantung, meningkatkan ketersediaan Nitric Oxide (NO), serta menurunkan sitokin peradangan TNF-α dan stres oksidatif vaskular.\n\n'
-                                        '3. Biji Labu Kuning (Pumpkin Seeds)\n'
-                                        'Biji labu kuning merupakan bagian pangan padat energi dan zat gizi mikro yang kaya akan mineral penting serta antioksidan kardioprotektif (Manshi & Chaturvedi, 2023; Wildan et al., 2024).\n'
-                                        '• Kandungan Zat Gizi (per 100 gram biji panggang tanpa garam, USDA FoodData Central, 2022):\n'
-                                        '  - Kalium: 788 mg\n'
-                                        '  - Zinc: 7,64 mg\n'
-                                        '  - Kalsium: 52 mg\n'
-                                        '  - Zat Besi: 8,07 mg\n'
-                                        '  - Serat Pangan: 6,5 gram\n'
-                                        '  - Protein: 29,84 gram; Lemak Nabati Sehat: 49,05 gram\n'
-                                        '  - Energi: 574 kkal; Natrium: 18 mg\n'
-                                        '• Mekanisme Biologis & Manfaat Kesehatan:\n'
-                                        '  Flavonoid antosianin dan tingginya rasio kalium terhadap natrium pada biji labu bertindak sebagai diuretik alami, memfasilitasi pengeluaran kelebihan natrium urine, menghambat sekresi renin oleh ginjal, serta meningkatkan bioavailabilitas Nitric Oxide (NO) untuk menjaga elastisitas dinding pembuluh darah (Fajrani et al., 2023).\n'
-                                        '• Bukti Riset Ilmiah:\n'
-                                        '  Studi eksperimental oleh Fajrani et al. (2023) menunjukkan bahwa pemberian tepung biji labu kuning (dosis 4,5 mg dan 5,4 mg) secara signifikan menurunkan tekanan darah pada model hewan hipertensi (p < 0,05) berkat perbaikan fungsi endotel dan reduksi stres oksidatif.\n\n'
-                                        '4. Kacang Almond (Prunus dulcis)\n'
-                                        'Almond merupakan kacang pohon bernutrisi tinggi dengan profil lemak nabati yang sangat ramah terhadap kesehatan pembuluh darah dan otot jantung (Hasanah et al., 2020; Pamela et al., 2023).\n'
-                                        '• Kandungan Zat Gizi (per 100 gram almond panggang tanpa garam, USDA FoodData Central, 2022):\n'
-                                        '  - Lemak Nabati: 52,54 gram (67% berupa asam lemak tak jenuh tunggal / MUFA)\n'
-                                        '  - Kalium: 713 mg\n'
-                                        '  - Kalsium: 268 mg\n'
-                                        '  - Zinc: 3,31 mg\n'
-                                        '  - Serat Pangan: 10,9 gram; Protein: 20,96 gram\n'
-                                        '  - Energi: 598 kkal; Natrium: hanya 3 mg\n'
-                                        '• Mekanisme Biologis & Manfaat Kesehatan:\n'
-                                        '  Kombinasi asam lemak tak jenuh tunggal (MUFA), vitamin E (alpha-tocopherol), dan polifenol flavonoid almond melindungi membran sel endotel dari kerusakan oksidatif lipid, mengurangi pembentukan plak aterosklerosis koroner, dan memelihara kelenturan arteri (Hasanah et al., 2020; Pamela et al., 2023).\n'
-                                        '• Bukti Riset Ilmiah:\n'
-                                        '  Analisis berbasis populasi oleh Wang et al. (2020) mengonfirmasi bahwa konsumsi rutin 42,5 gram almond per hari secara konsisten menurunkan kadar low-density lipoprotein cholesterol (LDL-C) dan memberikan efektivitas biaya tinggi dalam pencegahan primer penyakit kardiovaskular. Penelitian Susyani et al. (2024) juga membuktikan sereal berbahan dasar almond, pisang, dan sorgum efektif menurunkan tekanan darah sistolik (rata-rata 16,87 mmHg) dan diastolik (12,27 mmHg, p = 0,000).\n\n'
-                                        '5. Kismis (Dried Grapes / Vitis vinifera)\n'
-                                        'Kismis adalah buah anggur kering alami tanpa tambahan gula atau lemak jenuh yang menyumbang kalium dan antioksidan polifenol tinggi (Dewi et al., 2023).\n'
-                                        '• Kandungan Zat Gizi (per 100 gram, USDA FoodData Central, 2022 & TKPI, 2020):\n'
-                                        '  - Kalium: 749 mg\n'
-                                        '  - Kalsium: 50 mg\n'
-                                        '  - Zat Besi: 1,88 mg\n'
-                                        '  - Zinc: 0,22 mg\n'
-                                        '  - Serat Pangan: 3,7 gram; Karbohidrat: 79,18 gram\n'
-                                        '  - Energi: 299 kkal; Bebas lemak jenuh dan kolesterol (0 mg)\n'
-                                        '• Mekanisme Biologis & Manfaat Kesehatan:\n'
-                                        '  Kismis kaya akan senyawa polifenol bioaktif seperti resveratrol, quercetin, katekin, dan asam fenolat yang memiliki sifat anti-inflamasi serta antioksidan kuat. Asupan kalium yang tinggi membantu menyeimbangkan kadar natrium tubuh, mengurangi kekakuan vaskular, dan menjaga kelenturan dinding pembuluh darah (Dewi et al., 2023).\n'
-                                        '• Bukti Riset Ilmiah:\n'
-                                        '  Tinjauan sistematis dan meta-analisis dari 8 uji klinis acak (RCT) yang melibatkan 352 partisipan oleh Aali et al. (2024) membuktikan bahwa konsumsi kismis teratur menurunkan tekanan darah sistolik secara signifikan sebesar -3,45 mmHg (p = 0,01) tanpa efek samping metabolik negatif.\n\n'
-                                        'PERAN SENTRAL ZAT GIZI MIKRO BAGI KEKUATAN JANTUNG:\n'
-                                        '• Kalium: Menjaga keseimbangan elektrolit cairan, meningkatkan ekskresi natrium lewat ginjal, dan menstimulasi vasodilatasi dinding arteri (Rohmatin et al., 2024; Sangadah, 2022).\n'
-                                        '• Kalsium: Mengatur kontraksi otot polos dinding arteri serta merangsang sintesis substansi vasoaktif prostasiklin dan Nitric Oxide (Zurli et al., 2023; Meldawati, 2020).\n'
-                                        '• Zinc: Bertindak sebagai kofaktor enzim antioksidan Superoksida Dismutase (SOD) untuk menetralkan radikal bebas ROS, menghambat sitokin pro-inflamasi, dan mencegah kerusakan sel endotel pembuluh darah (Rahman et al., 2021; Jelmila et al., 2023; Mousavi et al., 2020).\n'
-                                        '• Vitamin A & Karotenoid: Senyawa antioksidan lipofilik penangkal stres oksidatif yang merangsang pelepasan molekul Nitric Oxide guna menjaga elastisitas vaskular (Zhang et al., 2021; Li et al., 2019; Abbasian et al., 2023).\n\n'
-                                        'PANDUAN KONSUMSI PRAKTIS:\n'
-                                        'Pemanfaatan kelima bahan pangan di atas dapat diwujudkan dalam bentuk camilan praktis bernutrisi, seperti formulasi snack bar sehat berbahan dasar labu kuning, oatmeal, biji labu, almond, dan kismis (Majid & Farida, 2024; Millati et al., 2020). Dengan porsi saji standar sekitar 35 gram sesuai panduan BPOM RI (2019) dan Kementerian Pertanian (2018), camilan bernutrisi ini dapat menyumbang 10–15% kebutuhan energi dan zat gizi mikro harian (Zahra et al., 2022), memberikan rasa kenyang lebih lama, serta mendukung stabilitas tekanan darah dan kekuatan pemompaan jantung secara optimal.\n\n'
-                                        'DAFTAR PUSTAKA JURNAL ILMIAH:\n'
-                                        '1. Aali, Y., Mirzababaei, A., Clark, C. C. T., & Mirzaei, K. (2024). The Effect of Raisin (Currant) Intake on Anthropometric Indices and Blood Pressure: Systematic Review and Meta-analysis of Randomised Controlled Trials. Herbal Medicine, 100830. https://doi.org/10.1016/j.hermed.2023.100830\n'
-                                        '2. Abbasian, F., Alavi, M. S., & Roohbakhsh, A. (2023). Dietary Carotenoids to Improve Hypertension. Heliyon, 9(10), e19399. https://doi.org/10.1016/j.heliyon.2023.e19399\n'
-                                        '3. Amalia, R., & Triyono, B. (2018). Peran Antioksidan Beta-Karoten Terhadap Perbaikan Fungsi Vaskular. Jurnal Ilmiah Kedokteran, 7(2), 45-52.\n'
-                                        '4. Bouchard, J., Raj, P., & Achouri, A. (2022). Cardiovascular Benefits of Oat Protein and Bioactive Compounds. Journal of Functional Foods, 89, 104921.\n'
-                                        '5. Dewi, R. K., et al. (2023). Kandungan Polifenol Kismis dan Potensinya dalam Manajemen Sindrom Metabolik. Jurnal Nutrisi Pangan, 18(2), 115-124.\n'
-                                        '6. Erwiyani, A. R., et al. (2022). Uji Aktivitas Flavonoid Ekstrak Buah Labu Kuning (Cucurbita moschata). Indonesian Journal of Pharmacy and Science, 5(1), 12-19.\n'
-                                        '7. Fajrani, A., Syam, A., Indriasari, R., Hadju, V., Zulkifli, A., & Zainal. (2023). The Effect of Pumpkin Seed Flour (Cucurbita Moschata) on Blood Pressure of Hypertensive Rats (Rattus novergicus L). Biomedical and Pharmacology Journal, 16(4), 2633–2641. https://doi.org/10.13005/bpj/2633\n'
-                                        '8. Hasanah, U., et al. (2020). Profil Asam Lemak Tak Jenuh Tunggal pada Almond dan Pengaruhnya terhadap Elastisitas Vaskular. Jurnal Gizi Klinik, 14(3), 201-209.\n'
-                                        '9. Inosenshia, I. C., Syam, A., Salam, A., Jafar, N., & Amir, S. (2024). Analisis Kandungan Vitamin A, Vitamin C, dan Fe Cookies Berbasis Labu Kuning. Jurnal Gizi Masyarakat Indonesia, 13(1), 71–80. https://doi.org/10.30597/jgmi.v13i1.28071\n'
-                                        '10. Jelmila, R., et al. (2023). Efek Suplementasi Zinc terhadap Penurunan Reactive Oxygen Species (ROS) pada Endotel Vaskular. Jurnal Biomedika Kesehatan, 6(1), 30-38.\n'
-                                        '11. Kementerian Kesehatan RI. (2020). Tabel Komposisi Pangan Indonesia (TKPI). Direktorat Gizi Masyarakat, Kemenkes RI, Jakarta.\n'
-                                        '12. Li, Q., et al. (2019). Association Between Dietary Carotenoid Intake and Risk of Hypertension: NHANES 2007–2014. Hypertension Research, 42(10), 1600-1608.\n'
-                                        '13. Lismawati, L., Tutik, T., & Nofita, N. (2021). Kandungan Beta Karoten dan Aktivitas Antioksidan Terhadap Ekstrak Buah Labu Kuning (Cucurbita moschata). Jurnal Mandala Pharmacon Indonesia, 7(2), 111–120. https://doi.org/10.35311/jmpi.v7i2.111\n'
-                                        '14. Majid, S. M., & Farida, E. (2024). Formulasi Snack Bar Berbahan Dasar Tepung Kedelai (Glycine max L.) dan Tepung Labu Kuning (Cucurbita moschata Durch) Sebagai Makanan Alternatif Sumber Energi. Indonesian Journal of Public Health and Nutrition, 4(2), 97-113. https://doi.org/10.5294/ijphn.v4i2.9713\n'
-                                        '15. Meldawati. (2020). Pengaruh Pemberian Kalsium Terhadap Penurunan Tekanan Darah Ibu Hamil Dengan Riwayat Preeklampsi. Dinamika Kesehatan: Jurnal Kebidanan dan Keperawatan, 11(1). https://doi.org/10.33859/dksm.v11i1.581\n'
-                                        '16. Mousavi, S. M., Mofrad, M. D., do Nascimento, I. J. B., Milajerdi, A., Mokhtari, T., & Esmaillzadeh, A. (2020). The Effect of Zinc Supplementation on Blood Pressure: A Systematic Review and Dose–Response Meta-Analysis of Randomized-Controlled Trials. European Journal of Nutrition, 59, 1815–1827. https://doi.org/10.1007/s00394-020-2204-5\n'
-                                        '17. Raj, P., Bouchard, J., Martineau-Côté, D., Malunga, L., L\'Hocine, L., Yu, L., Sobhi, B., & Achouri, A. (2024). Oat-Protein-Based Diet Lowers Blood Pressure and Prevents Cardiac Remodeling and Dysfunction in Spontaneously Hypertensive Rats. Nutrients, 16(22), 3870. https://doi.org/10.3390/nu16223870\n'
-                                        '18. Rohmatin, N., et al. (2024). Peran Asupan Kalium Harian dalam Mencegah Retensi Natrium pada Pembuluh Darah. Jurnal Ilmu Kesehatan dan Gizi, 12(1), 55-64.\n'
-                                        '19. Sangadah, K. (2022). Hubungan Asupan Zat Gizi Mikro (Natrium, Kalium, Kalsium, Magnesium) dan Aktivitas Fisik dengan Kejadian Hipertensi. Nutrition Research and Development Journal, 2(1). https://journal.unnes.ac.id/sju/index.php/nutrizione/\n'
-                                        '20. Susyani, S., Pradini, V. A., & Terati, T. (2024). Pemberian Sereal Instan Calissa (Pisang, Sorgum, Kacang Almond) dalam Penurunan Tekanan Darah Penderita Hipertensi di Puskesmas Sukarami Palembang. JGK: Jurnal Gizi dan Kesehatan, 16(1). https://jurnal.poltekkespalembang.ac.id/index.php/jgk/article/view/2171\n'
-                                        '21. U.S. Department of Agriculture (USDA). (2022). FoodData Central: Nutrient Profiles for Oats, Pumpkin Seeds, Almonds, and Raisins. USDA Agricultural Research Service.\n'
-                                        '22. Wang, J., Lee Bravatti, M. A., Johnson, E. J., & Raman, G. (2020). Daily Almond Consumption in Cardiovascular Disease Prevention Via LDL-C Change in The U.S. Population: A Cost-Effectiveness Analysis. BMC Public Health, 20, 8642. https://doi.org/10.1186/s12889-020-8642-4\n'
-                                        '23. World Health Organization (WHO). (2023). Global Report on Hypertension: The Race Against a Silent Killer. WHO Press, Geneva.\n'
-                                        '24. Yohandrey, F., Kasmiyetti, K., Handayani, M., Dwiyanti, D., & Edmon, E. (2023). Pengaruh Pemberian Puding Labu Kuning Terhadap Penurunan Tekanan Darah Pada Penderita Hipertensi. Journal of Nutrition College, 12(4), 262–270. https://doi.org/10.14710/jnc.v12i4.40494\n'
-                                        '25. Zhang, Y., Liu, M., Zhou, C., Zhang, Z., He, P., Li, Q., Liu, C., & Qin, X. (2021). Inverse Association Between Dietary Vitamin A Intake and New-onset Hypertension. Clinical Nutrition, 40(6), 3980–3989. https://doi.org/10.1016/j.clnu.2021.04.004',
-                                    isDark: isDark,
-                                  ),
-
-                                  const SizedBox(height: 10),
-
-                                  _featuredArticleItem(
-                                    context,
-                                    imageUrl: 'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=800',
-                                    category: tr('Pola Hidup', 'Lifestyle'),
-                                    title: tr(
-                                      'Olahraga yang Baik untuk Kesehatan Jantung',
-                                      'Best Exercises for Heart Health',
-                                    ),
-                                    duration: tr('7 menit baca', '7 min read'),
-                                    description: 'Kajian ilmiah mengenai kapasitas kerja pompa jantung, takaran latihan terukur (zona denyut 70–85% DJM, durasi 20–45 menit, frekuensi 3–5 kali seminggu), uji jalan 5 menit, dan panduan latihan aerobik berbasis riset Dr. Eddy Purnomo.',
-                                    content: 'Latihan olahraga yang teratur, terarah, dan terprogram merupakan salah satu sarana utama dalam meningkatkan kebugaran jasmani serta menghindarkan diri dari penyakit degeneratif, khususnya penyakit jantung dan pembuluh darah.\n\nDi era modern saat ini, kemajuan teknologi yang serba otomatis kerap mengakibatkan manusia menjadi malas bergerak (gaya hidup sedentari). Menurut data survei kesehatan dan catatan rumah sakit, penyakit jantung menduduki urutan ketiga penyebab kematian di Indonesia dan peringkat pertama untuk usia di atas 45 tahun (Sahabuddin, 1992). Faktor risiko lain meliputi diabetes melitus, hipertensi, obesitas, merokok, stres, dan inaktivitas fisik.\n\nJantung bekerja sebagai pompa darah yang berukuran kira-kira sebesar kepalan tangan. Dalam satu kali pompaan, jantung mengalirkan 70–80 cc darah. Dalam satu menit pada orang dewasa normal, jantung memompa sekitar 5 liter darah, 300 liter per jam, hingga 7.200 liter darah setiap harinya (Puruhito, 1992). Otot jantung merupakan jenis otot polos involunter yang berkontraksi secara refleks tanpa diperintah otak sadar (Hay, 1987).\n\nLatihan olahraga yang teratur merangsang kerja jantung dan paru-paru sehingga meningkatkan volume sekuncup (Stroke Volume). Olahraga yang melibatkan otot-otot besar pada tungkai kaki—seperti jalan cepat, lari/joging, dan bersepeda—sangat dianjurkan karena memerlukan konsumsi oksigen tinggi dan memberikan stimulasi sirkulasi darah yang lebih optimal dibandingkan gerakan lengan.\n\nMenurut dr. Sadoso Sumosardjuno (1993), latihan aerobik berkesinambungan selama 20–30 menit membuat otot jantung lebih padat, kuat, dan efisien. Pada saat istirahat, denyut nadi individu yang terlatih berdetak lebih lambat namun memompakan darah jauh lebih bertenaga.\n\nLatihan olahraga yang benar wajib mematuhi takaran terukur:\n1. Intensitas Latihan: Diukur melalui denyut nadi maksimal (DJM = 220 - Umur). Zona sasaran efektif dan aman adalah 70% sampai 85% dari DJM (idealnya 72%–85%). Sebagai contoh, individu berusia 50 tahun (DJM = 170 bpm) harus berlatih pada zona denyut nadi 119 hingga 144,5 denyut per menit.\n2. Lama Latihan: Mempertahankan denyut di zona sasaran selama 20 hingga 45 menit per sesi.\n3. Frekuensi Latihan: Minimal 3 kali per minggu, optimal 4 hingga 5 kali per minggu karena kebugaran tubuh mulai menurun setelah 48 jam tanpa aktivitas.\n4. Urutan Sesi: Pemanasan (±10 menit), Latihan Inti (20–45 menit), dan Pendinginan (±5 menit).\n\nSebelum memulai program, lakukan uji mandiri jalan cepat 5 menit (dalam kondisi masih dapat berbicara), lalu istirahat 10 menit. Jika denyut nadi setelah 10 menit telah kembali di bawah 100 bpm dan bernapas lancar, kondisi jantung dinyatakan fit dan layak berlatih. Namun jika denyut masih di atas 100 bpm atau terasa sesak napas, periksakan diri ke dokter spesialis sebelum berlatih.\n\nBentuk latihan aerobik terbaik mencakup jalan kaki cepat, lari santai/joging, bersepeda statis, berenang, dan senam aerobik yang disesuaikan dengan kapasitas fisik masing-masing secara teratur dan berkesinambungan.',
-                                    isDark: isDark,
-                                  ),
+                                  if (_isLoadingFeaturedArticles)
+                                    _buildFeaturedArticlesLoading(isDark)
+                                  else if (_featuredArticlesError != null)
+                                    _buildFeaturedArticlesError(isDark)
+                                  else if (_featuredArticles.isEmpty)
+                                    _buildFeaturedArticlesEmpty(isDark)
+                                  else
+                                    for (
+                                      int i = 0;
+                                      i < _featuredArticles.length;
+                                      i++
+                                    ) ...[
+                                      _featuredArticleItem(
+                                        context,
+                                        imageUrl: _featuredArticles[i].imageUrl,
+                                        category: _featuredArticles[i].category,
+                                        title: _featuredArticles[i].title,
+                                        duration:
+                                            '${_featuredArticles[i].readDuration} menit baca',
+                                        description:
+                                            _featuredArticles[i].summary,
+                                        content: _featuredArticles[i].content,
+                                        articleId: _featuredArticles[i].id,
+                                        status: _featuredArticles[i].status,
+                                        dateFormatted:
+                                            _featuredArticles[i].dateFormatted,
+                                        isDark: isDark,
+                                      ),
+                                      if (i < _featuredArticles.length - 1)
+                                        const SizedBox(height: 10),
+                                    ],
 
                                   const SizedBox(height: 18),
 
@@ -2349,6 +2261,83 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _buildFeaturedArticlesLoading(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      alignment: Alignment.center,
+      child: SizedBox(
+        width: 24,
+        height: 24,
+        child: CircularProgressIndicator(
+          strokeWidth: 2.5,
+          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0098B9),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeaturedArticlesEmpty(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        tr('Belum ada artikel pilihan', 'No featured articles yet'),
+        style: TextStyle(
+          fontSize: 12.5,
+          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeaturedArticlesError(bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            tr(
+              'Gagal memuat artikel pilihan',
+              'Failed to load featured articles',
+            ),
+            style: TextStyle(
+              fontSize: 12.5,
+              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _loadFeaturedArticles,
+            child: Text(
+              tr('Coba Lagi', 'Retry'),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isDark
+                    ? const Color(0xFF38BDF8)
+                    : const Color(0xFF0098B9),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // WIDGET HELPER: FEATURED ARTICLE ITEM
   Widget _featuredArticleItem(
     BuildContext context, {
@@ -2358,6 +2347,9 @@ class _HomePageState extends State<HomePage> {
     required String duration,
     required String content,
     String? description,
+    String? articleId,
+    String status = 'published',
+    String? dateFormatted,
     bool isDark = false,
   }) {
     return GestureDetector(
@@ -2366,12 +2358,7 @@ class _HomePageState extends State<HomePage> {
           context,
           MaterialPageRoute(
             builder: (context) => ArticleDetailPage(
-              image: imageUrl,
-              category: category,
-              title: title,
-              description: description ?? title,
-              date: '22 September 2026',
-              content: content,
+              articleId: articleId,
             ),
           ),
         );
@@ -2397,7 +2384,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: imageUrl.startsWith('http')
+              child: imageUrl.isNotEmpty && imageUrl.startsWith('http')
                   ? Image.network(
                       imageUrl,
                       width: 72,
@@ -2419,7 +2406,8 @@ class _HomePageState extends State<HomePage> {
                         );
                       },
                     )
-                  : Image.asset(
+                  : imageUrl.isNotEmpty
+                  ? Image.asset(
                       imageUrl,
                       width: 72,
                       height: 72,
@@ -2439,6 +2427,19 @@ class _HomePageState extends State<HomePage> {
                           ),
                         );
                       },
+                    )
+                  : Container(
+                      width: 72,
+                      height: 72,
+                      color: isDark
+                          ? const Color(0xFF0F2B3E)
+                          : const Color(0xFFE8F7FB),
+                      child: Icon(
+                        Icons.article_outlined,
+                        color: isDark
+                            ? const Color(0xFF38BDF8)
+                            : const Color(0xFF0098B9),
+                      ),
                     ),
             ),
             const SizedBox(width: 12),

@@ -1,20 +1,48 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+
 import 'doctor_service.dart';
 
-/// Wrapper di atas FirebaseAuth dengan penanganan peran Pasien dan Dokter.
+/// Peran akun pengguna di aplikasi HeartCare
+enum UserRole { admin, doctor, patient, disabled, unauthenticated, error }
+
+/// Wrapper di atas FirebaseAuth dengan penanganan peran Pasien, Dokter, dan Admin.
 class AuthService {
   AuthService._();
   static final AuthService instance = AuthService._();
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  @visibleForTesting
+  static User? mockCurrentUser;
+
+  @visibleForTesting
+  static Stream<User?>? mockAuthStateStream;
+
+  /// Set UID yang token-nya telah di-refresh pada sesi saat ini untuk mencegah
+  /// pemanggilan force refresh yang tidak perlu pada setiap rebuild widget.
+  static final Set<String> _refreshedSessionUids = <String>{};
+
+  /// Menandai bahwa akun dengan [uid] memerlukan evaluasi token segar.
+  static void markNeedsTokenRefresh(String? uid) {
+    if (uid != null) {
+      _refreshedSessionUids.remove(uid);
+    }
+  }
+
+  /// Reset status refresh sesi (dipakai saat signOut atau tearDown test).
+  @visibleForTesting
+  static void resetSessionTokenCache() {
+    _refreshedSessionUids.clear();
+  }
+
   /// User yang sedang login, null jika belum login.
-  User? get currentUser => _auth.currentUser;
+  User? get currentUser => mockCurrentUser ?? _auth.currentUser;
 
   /// Stream status login — dipakai AuthGate untuk pindah halaman otomatis.
-  Stream<User?> get authStateChanges => _auth.authStateChanges();
+  Stream<User?> get authStateChanges =>
+      mockAuthStateStream ?? _auth.authStateChanges();
 
   /// Login dengan email & password.
   /// Return null jika sukses, atau pesan error jika gagal.
@@ -41,6 +69,7 @@ class AuthService {
 
       final user = _auth.currentUser;
       if (user != null) {
+        markNeedsTokenRefresh(user.uid);
         final displayName = (user.displayName ?? '').toLowerCase();
         if (trimmedEmail.toLowerCase().contains('dokter') ||
             displayName.startsWith('dr.') ||
@@ -89,13 +118,16 @@ class AuthService {
 
       final user = _auth.currentUser;
       if (user != null) {
+        markNeedsTokenRefresh(user.uid);
         // Auto-heal: Pastikan akun langsung terdaftar sebagai dokter di Firestore & cache
         await DoctorService.instance.ensureUserIsDoctor(
           uid: user.uid,
           email: user.email ?? trimmedEmail,
           displayName: user.displayName,
         );
-        debugPrint('[AuthService] Sukses auto-heal akun dokter untuk ${user.uid}');
+        debugPrint(
+          '[AuthService] Sukses auto-heal akun dokter untuk ${user.uid}',
+        );
       }
 
       return null;
@@ -106,25 +138,150 @@ class AuthService {
     }
   }
 
-  /// Mendapatkan role pengguna saat ini ('doctor' atau 'patient')
-  Future<String> getUserRole() async {
-    final user = _auth.currentUser;
-    if (user == null) return 'patient';
+  /// Evaluasi peran pengguna terstruktur [UserRole] dengan penanganan Firebase Custom Claims
+  /// - Admin HANYA dapat dikenali via Custom Claims `claims?['admin'] == true`.
+  /// - Field `role: admin` di Firestore TIDAK PERNAH memberikan hak akses admin.
+  /// - Jika pemeriksaan token gagal akibat error jaringan/Firebase, mengembalikan [UserRole.error],
+  ///   BUKAN sembarangan memberikan akses pasien.
+  /// - Mendeteksi pergantian akun atau logout selama proses async berlangsung.
+  Future<UserRole> getUserRoleType({bool forceRefresh = false}) async {
+    final user = currentUser;
+    if (user == null) return UserRole.unauthenticated;
+    final String targetUid = user.uid;
 
+    // 1. Prioritas Utama: Periksa Custom Claims token Firebase Auth
+    // Gunakan parameter forceRefresh yang diminta pemanggil (false saat build normal, true saat retry manual)
+    final IdTokenResult tokenResult;
     try {
-      final doc = await FirebaseFirestore.instance
+      tokenResult = await user.getIdTokenResult(forceRefresh);
+    } catch (e) {
+      debugPrint('[AuthService] Error saat memeriksa token custom claims: $e');
+      return UserRole.error;
+    }
+
+    // Verifikasi konsistensi akun saat operasi async selesai
+    if (currentUser?.uid != targetUid) {
+      return UserRole.unauthenticated;
+    }
+
+    final claims = tokenResult.claims;
+    if (claims != null && claims['admin'] == true) {
+      return UserRole.admin;
+    }
+
+    // Jika Custom Claim admin belum ditemukan dan pemanggil tidak meminta forceRefresh,
+    // periksa dengan token segar dari server (forceRefresh: true) satu kali saja per sesi
+    // untuk mengantisipasi penugasan claim admin baru tanpa mengulang refresh pada rebuild widget.
+    if (!forceRefresh && !_refreshedSessionUids.contains(targetUid)) {
+      try {
+        final refreshedResult = await user.getIdTokenResult(true);
+        _refreshedSessionUids.add(targetUid);
+        if (currentUser?.uid != targetUid) {
+          return UserRole.unauthenticated;
+        }
+        final refreshedClaims = refreshedResult.claims;
+        if (refreshedClaims != null && refreshedClaims['admin'] == true) {
+          return UserRole.admin;
+        }
+      } catch (e) {
+        debugPrint(
+          '[AuthService] Peringatan: Gagal memuat ulang token claims: $e',
+        );
+      }
+    }
+
+    // 2. Prioritas Kedua: Periksa kredensial dokter di Firestore (koleksi users dan doctors)
+    // Otorisasi role dokter HANYA bersumber dari data Firestore terverifikasi.
+    // Cache lokal (SharedPreferences) TIDAK PERNAH digunakan untuk memberikan otorisasi role dokter.
+    try {
+      final userDoc = await FirebaseFirestore.instance
           .collection('users')
-          .doc(user.uid)
+          .doc(targetUid)
           .get();
-      if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
+
+      // Verifikasi konsistensi akun saat operasi async selesai
+      if (currentUser?.uid != targetUid) {
+        return UserRole.unauthenticated;
+      }
+
+      bool isDoctorAccount = false;
+      bool isDoctorDisabled = false;
+
+      if (userDoc.exists && userDoc.data() != null) {
+        final data = userDoc.data()!;
         if (DoctorService.isDoctorDocument(data)) {
-          return 'doctor';
+          isDoctorAccount = true;
+          if (DoctorService.isDoctorDeactivated(data)) {
+            isDoctorDisabled = true;
+          }
         }
       }
-    } catch (_) {}
 
-    return 'patient';
+      // 1. Jika dokumen users/{uid} mengenali akun sebagai dokter dan dinonaktifkan:
+      // Dokter nonaktif TIDAK boleh masuk ke dashboard dokter dan TIDAK BOLEH dikategorikan sebagai pasien.
+      if (isDoctorAccount && isDoctorDisabled) {
+        return UserRole.disabled;
+      }
+
+      // 2. Jika dokumen users/{uid} mengenali akun sebagai dokter aktif, berikan akses dokter
+      if (isDoctorAccount && !isDoctorDisabled) {
+        return UserRole.doctor;
+      }
+
+      // 3. Jika users/{uid} bukan dokumen dokter (misalnya profil belum lengkap tanpa role),
+      // periksa koleksi doctors/{uid} sebelum mengkategorikan akun sebagai pasien biasa.
+      final doctorDoc = await FirebaseFirestore.instance
+          .collection('doctors')
+          .doc(targetUid)
+          .get();
+
+      if (currentUser?.uid != targetUid) {
+        return UserRole.unauthenticated;
+      }
+
+      if (doctorDoc.exists && doctorDoc.data() != null) {
+        final docData = doctorDoc.data()!;
+        if (DoctorService.isDoctorDocument(docData)) {
+          final bool docDisabled =
+              DoctorService.isDoctorDeactivated(docData) ||
+              (userDoc.exists &&
+                  userDoc.data() != null &&
+                  DoctorService.isDoctorDeactivated(userDoc.data()!));
+          if (docDisabled) {
+            return UserRole.disabled;
+          }
+          return UserRole.doctor;
+        }
+      }
+    } catch (e) {
+      // Jika pemeriksaan Firestore gagal akibat masalah jaringan/server,
+      // jangan berikan akses dokter berdasarkan cache, dan jangan otomatis mengizinkan akses pasien.
+      debugPrint(
+        '[AuthService] Error saat memverifikasi kredensial dokter di Firestore: $e',
+      );
+      return UserRole.error;
+    }
+
+    return UserRole.patient;
+  }
+
+  /// Mendapatkan role pengguna dalam format String ('admin', 'doctor', 'patient', 'unauthenticated', 'error')
+  Future<String> getUserRole({bool forceRefresh = false}) async {
+    final roleType = await getUserRoleType(forceRefresh: forceRefresh);
+    switch (roleType) {
+      case UserRole.admin:
+        return 'admin';
+      case UserRole.doctor:
+        return 'doctor';
+      case UserRole.patient:
+        return 'patient';
+      case UserRole.disabled:
+        return 'disabled';
+      case UserRole.unauthenticated:
+        return 'unauthenticated';
+      case UserRole.error:
+        return 'error';
+    }
   }
 
   /// Profil dokter instan/sinkron tanpa menunggu request jaringan Firestore
@@ -133,12 +290,15 @@ class AuthService {
     String name = (user?.displayName ?? '').trim();
     if (name.isEmpty && user?.email != null && user!.email!.isNotEmpty) {
       final prefix = user.email!.split('@').first;
-      name = prefix.isNotEmpty ? '${prefix[0].toUpperCase()}${prefix.substring(1)}' : 'Dokter';
+      name = prefix.isNotEmpty
+          ? '${prefix[0].toUpperCase()}${prefix.substring(1)}'
+          : 'Dokter';
     }
     if (name.isEmpty) {
       name = 'Dokter';
     }
-    if (!name.toLowerCase().startsWith('dr.') && !name.toLowerCase().startsWith('dr ')) {
+    if (!name.toLowerCase().startsWith('dr.') &&
+        !name.toLowerCase().startsWith('dr ')) {
       name = 'dr. $name';
     }
 
@@ -155,8 +315,7 @@ class AuthService {
       'noWa': '',
       'whatsapp': '',
       'pengalaman': '10 tahun',
-      'tentang':
-          'Dokter spesialis jantung dan kardiovaskular bersertifikasi yang berdedikasi melayani konsultasi kesehatan jantung pasien secara komprehensif.',
+      'tentang': 'Dokter spesialis jantung dan kardiovaskular bersertifikasi yang berdedikasi melayani konsultasi kesehatan jantung pasien secara komprehensif.',
       'isOnline': true,
     };
   }
@@ -195,35 +354,38 @@ class AuthService {
     try {
       final cachedList = await DoctorService.instance.getCachedDoctors();
       for (final cd in cachedList) {
-        if (cd['id'] == user.uid || cd['uid'] == user.uid || cd['email'] == user.email) {
+        if (cd['id'] == user.uid ||
+            cd['uid'] == user.uid ||
+            cd['email'] == user.email) {
           data = {...cd, ...data};
           break;
         }
       }
     } catch (_) {}
 
-    final telepon = (data['telepon'] ??
-            data['noWa'] ??
-            data['whatsapp'] ??
-            data['noTelepon'] ??
-            data['phone'] ??
-            '')
-        .toString()
-        .trim();
+    final telepon =
+        (data['telepon'] ??
+                data['noWa'] ??
+                data['whatsapp'] ??
+                data['noTelepon'] ??
+                data['phone'] ??
+                '')
+            .toString()
+            .trim();
     final pengalaman = (data['pengalaman'] ?? '10 tahun').toString().trim();
     final jenisKelamin = (data['jenisKelamin'] ?? '').toString().trim();
     final rawFoto = (data['foto'] ?? '').toString().trim();
     final foto = rawFoto.contains('dokter_nurlitta') ? '' : rawFoto;
-    final tentang = (data['tentang'] ??
-            'Dokter spesialis jantung dan kardiovaskular bersertifikasi yang berdedikasi melayani konsultasi kesehatan jantung pasien secara komprehensif.')
-        .toString()
-        .trim();
+    final tentang =
+        (data['tentang'] ??
+                'Dokter spesialis jantung dan kardiovaskular bersertifikasi yang berdedikasi melayani konsultasi kesehatan jantung pasien secara komprehensif.')
+            .toString()
+            .trim();
 
     return {
       'uid': user.uid,
       'nama': data['nama'] ?? user.displayName ?? 'dr. Dokter',
-      'spesialis':
-          data['spesialis'] ?? 'Spesialis Jantung & Pembuluh Darah',
+      'spesialis': data['spesialis'] ?? 'Spesialis Jantung & Pembuluh Darah',
       'foto': foto,
       'jenisKelamin': jenisKelamin,
       'sip': data['sip'] ?? 'SIP/2026',
@@ -243,10 +405,9 @@ class AuthService {
     final user = _auth.currentUser;
     if (user == null) return;
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({'isOnline': isOnline}, SetOptions(merge: true));
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+        'isOnline': isOnline,
+      }, SetOptions(merge: true));
     } catch (_) {}
   }
 
@@ -271,10 +432,12 @@ class AuthService {
         ? 'Spesialis Jantung & Pembuluh Darah'
         : spesialis.trim();
     final trimmedSip = sip.trim();
-    final trimmedLokasi =
-        lokasi.trim().isEmpty ? 'Klinik Jantung HeartCare' : lokasi.trim();
-    final trimmedPengalaman =
-        pengalaman.trim().isEmpty ? '10 tahun' : pengalaman.trim();
+    final trimmedLokasi = lokasi.trim().isEmpty
+        ? 'Klinik Jantung HeartCare'
+        : lokasi.trim();
+    final trimmedPengalaman = pengalaman.trim().isEmpty
+        ? '10 tahun'
+        : pengalaman.trim();
     final trimmedJenisKelamin = jenisKelamin.trim();
 
     if (trimmedName.isEmpty || trimmedEmail.isEmpty || password.isEmpty) {
@@ -317,9 +480,7 @@ class AuthService {
           'lokasi': trimmedLokasi,
           'pengalaman': trimmedPengalaman,
           'jenisKelamin': trimmedJenisKelamin,
-          'tentang': tentang.trim().isNotEmpty
-              ? tentang.trim()
-              : 'Berpengalaman dalam penanganan masalah jantung dan kardiovaskular secara profesional dan komprehensif.',
+          'tentang': tentang.trim().isNotEmpty ? tentang.trim() : 'Berpengalaman dalam penanganan masalah jantung dan kardiovaskular secara profesional dan komprehensif.',
           'foto': foto.trim(),
           'isOnline': true,
         };
@@ -330,7 +491,8 @@ class AuthService {
         );
 
         debugPrint(
-            '[AuthService] Berhasil mendaftarkan akun dokter di Firestore users/${user.uid} dan doctors/${user.uid}');
+          '[AuthService] Berhasil mendaftarkan akun dokter di Firestore users/${user.uid} dan doctors/${user.uid}',
+        );
       }
       return null;
     } on FirebaseAuthException catch (e) {
@@ -358,7 +520,8 @@ class AuthService {
       return 'Mohon lengkapi semua data wajib.';
     }
 
-    final isDoctorByPattern = role.toLowerCase() == 'doctor' ||
+    final isDoctorByPattern =
+        role.toLowerCase() == 'doctor' ||
         role.toLowerCase() == 'dokter' ||
         trimmedName.toLowerCase().startsWith('dr.') ||
         trimmedName.toLowerCase().startsWith('dr ') ||
@@ -378,24 +541,27 @@ class AuthService {
       final user = credential.user;
       if (user != null) {
         try {
-          await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-            'nama': trimmedName,
-            'email': trimmedEmail,
-            'telepon': trimmedTelepon,
-            'ttl': trimmedTanggalLahir,
-            'tanggalLahir': trimmedTanggalLahir,
-            'role': effectiveRole,
-            'jenisKelamin': '',
-            'alamat': '',
-            'golonganDarah': '',
-            'tinggiBadan': '',
-            'beratBadan': '',
-            'alergi': '',
-            'penyakitDiderita': '',
-            'riwayatOperasi': '',
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .set({
+                'nama': trimmedName,
+                'email': trimmedEmail,
+                'telepon': trimmedTelepon,
+                'ttl': trimmedTanggalLahir,
+                'tanggalLahir': trimmedTanggalLahir,
+                'role': effectiveRole,
+                'jenisKelamin': '',
+                'alamat': '',
+                'golonganDarah': '',
+                'tinggiBadan': '',
+                'beratBadan': '',
+                'alergi': '',
+                'penyakitDiderita': '',
+                'riwayatOperasi': '',
+                'createdAt': FieldValue.serverTimestamp(),
+                'updatedAt': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true));
 
           if (isDoctorByPattern) {
             await DoctorService.instance.ensureUserIsDoctor(
@@ -406,7 +572,8 @@ class AuthService {
           }
 
           debugPrint(
-              '[AuthService] Berhasil menyimpan user ($effectiveRole) ke Firestore users/${user.uid}');
+            '[AuthService] Berhasil menyimpan user ($effectiveRole) ke Firestore users/${user.uid}',
+          );
         } catch (e) {
           debugPrint('[AuthService] Gagal menyimpan user ke Firestore: $e');
         }
@@ -464,8 +631,47 @@ class AuthService {
     }
   }
 
+  /// Mengirim email verifikasi ke akun yang sedang login.
+  /// Return null jika sukses, atau pesan error jika gagal.
+  Future<String?> sendEmailVerification() async {
+    final user = currentUser;
+    if (user == null) {
+      return 'Tidak ada sesi akun aktif.';
+    }
+
+    try {
+      await user.sendEmailVerification();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _mapError(e);
+    } catch (e) {
+      return 'Gagal mengirim email verifikasi: $e';
+    }
+  }
+
+  /// Memuat ulang status akun dari Firebase Auth dan mengembalikan status emailVerified terkini.
+  Future<bool> reloadCurrentUser() async {
+    final user = currentUser;
+    if (user == null) return false;
+
+    try {
+      await user.reload();
+      return currentUser?.emailVerified ?? false;
+    } catch (e) {
+      debugPrint('[AuthService] Error saat memuat ulang user: $e');
+      return currentUser?.emailVerified ?? false;
+    }
+  }
+
+  /// Memeriksa apakah email akun yang sedang login telah terverifikasi.
+  bool get isCurrentUserEmailVerified => currentUser?.emailVerified ?? false;
+
   /// Keluar dari akun (logout).
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    mockCurrentUser = null;
+    _refreshedSessionUids.clear();
+    await _auth.signOut();
+  }
 
   String _mapError(FirebaseAuthException e) {
     switch (e.code) {
