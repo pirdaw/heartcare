@@ -8,7 +8,6 @@ import 'education_page.dart';
 import 'artikel_kesehatan_page.dart';
 import 'article_detail_page.dart';
 import 'pengingat_kesehatan_page.dart';
-import 'riwayat_page.dart';
 import 'profil_page.dart';
 import '../services/profile_service.dart';
 import '../services/theme_service.dart';
@@ -18,6 +17,7 @@ import '../services/chat_service.dart';
 import '../services/language_service.dart';
 import '../services/chat_notification_service.dart';
 import '../widgets/chat_notification_sheet.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -28,7 +28,6 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   static const Color brandPrimary = Color(0xFF0284C7);
-  int _selectedIndex = 0;
   final HealthReminderController _reminderController =
       HealthReminderController();
 
@@ -71,67 +70,6 @@ class _HomePageState extends State<HomePage> {
 
   void _onReminderChanged() {
     if (mounted) setState(() {});
-  }
-
-  void _onItemTapped(int index) {
-    if (index == 0) {
-      setState(() {
-        _selectedIndex = 0;
-      });
-      return;
-    }
-
-    if (index == 1) {
-      setState(() {
-        _selectedIndex = 1;
-      });
-      Navigator.push(
-        context,
-
-        MaterialPageRoute(builder: (context) => const ScreeningIntroPage()),
-      );
-
-      return;
-    }
-
-    if (index == 2) {
-      setState(() {
-        _selectedIndex = 2;
-      });
-      Navigator.push(
-        context,
-
-        MaterialPageRoute(builder: (context) => const PilihDokterPage()),
-      );
-
-      return;
-    }
-
-    if (index == 3) {
-      setState(() {
-        _selectedIndex = 3;
-      });
-      Navigator.push(
-        context,
-
-        MaterialPageRoute(builder: (context) => const RiwayatPage()),
-      );
-
-      return;
-    }
-
-    if (index == 4) {
-      setState(() {
-        _selectedIndex = 4;
-      });
-      Navigator.push(
-        context,
-
-        MaterialPageRoute(builder: (context) => const ProfilPage()),
-      );
-
-      return;
-    }
   }
 
   @override
@@ -1900,66 +1838,7 @@ class _HomePageState extends State<HomePage> {
                           ),
 
                           // BOTTOM NAVIGATION
-                          Container(
-                            height: 62,
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF0F172A)
-                                  : Colors.white,
-                              border: Border(
-                                top: BorderSide(
-                                  color: isDark
-                                      ? const Color(0xFF1E293B)
-                                      : const Color(0xFFF1F5F9),
-                                  width: 1,
-                                ),
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: isDark ? 0.3 : 0.04,
-                                  ),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, -2),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                _bottomItem(
-                                  icon: Icons.home,
-                                  label: tr('Home', 'Home'),
-                                  index: 0,
-                                  isDark: isDark,
-                                ),
-                                _bottomItem(
-                                  icon: Icons.favorite_border,
-                                  label: tr('Skrining', 'Screening'),
-                                  index: 1,
-                                  isDark: isDark,
-                                ),
-                                _bottomItem(
-                                  icon: Icons.medical_services_outlined,
-                                  label: tr('Dokter', 'Doctors'),
-                                  index: 2,
-                                  isDark: isDark,
-                                ),
-                                _bottomItem(
-                                  icon: Icons.description_outlined,
-                                  label: tr('Riwayat', 'History'),
-                                  index: 3,
-                                  isDark: isDark,
-                                ),
-                                _bottomItem(
-                                  icon: Icons.person_outline,
-                                  label: tr('Profil', 'Profile'),
-                                  index: 4,
-                                  isDark: isDark,
-                                ),
-                              ],
-                            ),
-                          ),
+                          const HeartCareBottomNavBar(currentIndex: 0),
                         ],
                       ),
                     ],
@@ -2430,50 +2309,6 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  // WIDGET HELPER: BOTTOM NAV ITEM
-  Widget _bottomItem({
-    required IconData icon,
-    required String label,
-    required int index,
-    bool isDark = false,
-  }) {
-    final bool active = _selectedIndex == index;
-    final Color activeColor = isDark
-        ? const Color(0xFF38BDF8)
-        : const Color(0xFF1479F5);
-    final Color inactiveColor = isDark
-        ? const Color(0xFF94A3B8)
-        : Colors.black87;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => _onItemTapped(index),
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 23, color: active ? activeColor : inactiveColor),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                  color: active ? activeColor : inactiveColor,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

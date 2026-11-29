@@ -9,9 +9,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:heartcare/pages/Skrining/screening_input_page.dart';
 import 'package:heartcare/pages/Skrining/screening_model.dart';
 import 'package:heartcare/pages/riwayat_model.dart';
-import 'package:heartcare/pages/profil_page.dart';
 import 'package:heartcare/services/theme_service.dart';
-import 'package:heartcare/services/language_service.dart';
 
 import '../services/profile_service.dart';
 import '../services/user_profile_service.dart';
@@ -22,6 +20,7 @@ import '../services/call_service.dart';
 import 'video_call_page.dart';
 import '../services/chat_notification_service.dart';
 import '../widgets/chat_notification_sheet.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
 
 class ChatItem {
   final String message;
@@ -2858,7 +2857,10 @@ ChatNotificationService.instance.markAsRead(
             // ========================================================
             // BOTTOM NAVIGATION
             // ========================================================
-            bottomNavigationBar: _bottomNavigation(isDark),
+            bottomNavigationBar: const HeartCareBottomNavBar(
+              currentIndex: 2,
+              isSubpage: true,
+            ),
           ),
         );
       },
@@ -3431,120 +3433,6 @@ ChatNotificationService.instance.markAsRead(
   // ==========================================================
   // BOTTOM NAVIGATION
   // ==========================================================
-
-  Widget _bottomNavigation(bool isDark) {
-    return ValueListenableBuilder<String>(
-      valueListenable: LanguageService.languageNotifier,
-      builder: (context, _, _) {
-        return Container(
-          height: 64,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F172A) : Colors.white,
-            border: Border(
-              top: BorderSide(
-                color: isDark ? const Color(0xFF1E293B) : Colors.grey.shade300,
-              ),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _navItem(
-                isDark,
-                Icons.home_outlined,
-                tr("Beranda", "Home"),
-                false,
-                onTap: _backToHome,
-              ),
-
-              _navItem(
-                isDark,
-                Icons.favorite_border,
-                tr("Skrining", "Screening"),
-                false,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const ScreeningInputPage(),
-                    ),
-                  );
-                },
-              ),
-
-              _navItem(
-                isDark,
-                Icons.person_outline,
-                tr("Dokter", "Doctors"),
-                true,
-                onTap: () {
-                  Navigator.pop(context);
-                },
-              ),
-
-              _navItem(
-                isDark,
-                Icons.description_outlined,
-                tr("Riwayat", "History"),
-                false,
-              ),
-
-              _navItem(
-                isDark,
-                Icons.person_outline,
-                tr("Profil", "Profile"),
-                false,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const ProfilPage()),
-                  );
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _navItem(
-    bool isDark,
-    IconData icon,
-    String text,
-    bool active, {
-    VoidCallback? onTap,
-  }) {
-    final activeColor = isDark
-        ? const Color(0xFF38BDF8)
-        : const Color(0xFF1479F5);
-    final inactiveColor = isDark ? const Color(0xFF64748B) : Colors.black87;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(
-        width: 55,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 24, color: active ? activeColor : inactiveColor),
-
-            const SizedBox(height: 2),
-
-            Text(
-              text,
-              style: TextStyle(
-                fontSize: 9.5,
-                color: active ? activeColor : inactiveColor,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   // ==========================================================
   // BOTTOM SHEET PENGINGAT

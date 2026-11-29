@@ -1,9 +1,5 @@
 import 'package:flutter/material.dart';
 import '../Skrining/custom_bottom_nav_bar.dart';
-import '../screening_intro_page.dart';
-import '../home_page.dart';
-import '../riwayat_page.dart';
-import 'profil_page.dart';
 
 class _DataPribadiField {
   final String label;
@@ -32,40 +28,6 @@ class DataPribadiPage extends StatelessWidget {
     _DataPribadiField(label: 'No. Telepon', value: '+62 123 456 799'),
     _DataPribadiField(label: 'Email', value: 'nadea123@gmail.com'),
   ];
-
-  void _onNavTap(BuildContext context, int index) {
-    switch (index) {
-      case 0:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomePage()),
-        );
-        break;
-      case 1:
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const ScreeningIntroPage()),
-        );
-        break;
-      case 2:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Halaman Dokter segera hadir')),
-        );
-        break;
-      case 3:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const RiwayatPage()),
-        );
-        break;
-      case 4:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const ProfilPage()),
-        );
-        break;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -197,9 +159,9 @@ class DataPribadiPage extends StatelessWidget {
               ),
             ),
 
-            HeartCareBottomNavBar(
+            const HeartCareBottomNavBar(
               currentIndex: 4,
-              onTap: (index) => _onNavTap(context, index),
+              isSubpage: true,
             ),
           ],
         ),

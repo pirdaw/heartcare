@@ -12,12 +12,11 @@ import '../services/chat_service.dart';
 
 import 'package:heartcare/services/language_service.dart';
 
-import 'home_page.dart';
 import 'konsultasi_dokter_page.dart';
 import 'pilih_jadwal_page.dart';
-import 'profil_page.dart';
 import 'video_call_page.dart';
 import '../services/call_service.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
 
 class DetailDokterPage extends StatelessWidget {
   final String? doctorId;
@@ -802,80 +801,9 @@ class DetailDokterPage extends StatelessWidget {
               // ==================================================
               // BOTTOM NAVIGATION BAR
               // ==================================================
-              bottomNavigationBar: SafeArea(
-                top: false,
-                child: Container(
-                  height: 62,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                    border: Border(
-                      top: BorderSide(
-                        color: isDark
-                            ? const Color(0xFF1E293B)
-                            : const Color(0xFFE2E8F0),
-                        width: 0.8,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _bottomNavItem(
-                        isDark: isDark,
-                        icon: Icons.home_outlined,
-                        label: tr('Beranda', 'Home'),
-                        active: false,
-                        onTap: () {
-                          Navigator.pushAndRemoveUntil(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const HomePage(),
-                            ),
-                            (route) => false,
-                          );
-                        },
-                      ),
-                      _bottomNavItem(
-                        isDark: isDark,
-                        icon: Icons.favorite_border,
-                        label: tr('Skrining', 'Screening'),
-                        active: false,
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
-                      ),
-                      _bottomNavItem(
-                        isDark: isDark,
-                        icon: Icons.medical_services,
-                        label: tr('Dokter', 'Doctors'),
-                        active: true,
-                        onTap: () {
-                          Navigator.pop(context);
-                        },
-                      ),
-                      _bottomNavItem(
-                        isDark: isDark,
-                        icon: Icons.description_outlined,
-                        label: tr('Riwayat', 'History'),
-                        active: false,
-                      ),
-                      _bottomNavItem(
-                        isDark: isDark,
-                        icon: Icons.person_outline,
-                        label: tr('Profil', 'Profile'),
-                        active: false,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const ProfilPage(),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
+              bottomNavigationBar: const HeartCareBottomNavBar(
+                currentIndex: 2,
+                isSubpage: true,
               ),
             );
           },
@@ -931,47 +859,6 @@ class DetailDokterPage extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _bottomNavItem({
-    required bool isDark,
-    required IconData icon,
-    required String label,
-    required bool active,
-    VoidCallback? onTap,
-  }) {
-    final activeColor = isDark
-        ? const Color(0xFF38BDF8)
-        : const Color(0xFF1479F5);
-    final inactiveColor = isDark
-        ? const Color(0xFF64748B)
-        : const Color(0xFF64748B);
-
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 55,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 23, color: active ? activeColor : inactiveColor),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                color: active ? activeColor : inactiveColor,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:heartcare/pages/home_page.dart';
-import 'package:heartcare/pages/dokter_page.dart';
-import 'package:heartcare/pages/profil_page.dart';
-import 'package:heartcare/pages/Skrining/screening_input_page.dart';
 import 'package:heartcare/pages/riwayat_model.dart';
 import 'package:heartcare/pages/detail_riwayat_skrining_page.dart';
 import 'package:heartcare/pages/detail_riwayat_konsultasi_page.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/language_service.dart';
+import 'package:heartcare/widgets/heartcare_bottom_nav_bar.dart';
 
 class RiwayatPage extends StatefulWidget {
   const RiwayatPage({super.key});
@@ -212,7 +210,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                   ),
 
                   // 4. BOTTOM NAVIGATION
-                  _bottomNavigation(context, isDark),
+                  const HeartCareBottomNavBar(currentIndex: 3),
                 ],
               ),
             ),
@@ -1106,134 +1104,6 @@ class _RiwayatPageState extends State<RiwayatPage> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  // BOTTOM NAVIGATION
-  Widget _bottomNavigation(BuildContext context, bool isDark) {
-    return Container(
-      height: 58,
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: isDark
-                ? const Color(0xFF1E293B)
-                : const Color(0xFFE2E8F0),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _navItem(
-            context,
-            Icons.home_outlined,
-            tr('Home', 'Home'),
-            false,
-            isDark: isDark,
-            onTap: () {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => const HomePage()),
-                (route) => false,
-              );
-            },
-          ),
-          _navItem(
-            context,
-            Icons.favorite_border,
-            tr('Skrining', 'Screening'),
-            false,
-            isDark: isDark,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (context) => const ScreeningInputPage()),
-              );
-            },
-          ),
-          _navItem(
-            context,
-            Icons.medical_services_outlined,
-            tr('Dokter', 'Doctors'),
-            false,
-            isDark: isDark,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (context) => const PilihDokterPage()),
-              );
-            },
-          ),
-          _navItem(
-            context,
-            Icons.description_rounded,
-            tr('Riwayat', 'History'),
-            true,
-            isDark: isDark,
-          ),
-          _navItem(
-            context,
-            Icons.person_outline,
-            tr('Profil', 'Profile'),
-            false,
-            isDark: isDark,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const ProfilPage()),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _navItem(
-    BuildContext context,
-    IconData icon,
-    String title,
-    bool active, {
-    required bool isDark,
-    VoidCallback? onTap,
-  }) {
-    final activeColor =
-        isDark ? const Color(0xFF38BDF8) : const Color(0xFF0098B9);
-    final inactiveColor =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 23,
-                color: active ? activeColor : inactiveColor,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: active ? activeColor : inactiveColor,
-                  fontWeight: active ? FontWeight.bold : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

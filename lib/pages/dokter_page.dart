@@ -3,12 +3,8 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'home_page.dart';
 import 'detail_dokter_page.dart';
 import 'konsultasi_dokter_page.dart';
-import 'profil_page.dart';
-import 'screening_intro_page.dart';
-import 'riwayat_page.dart';
 import 'signup_page.dart';
 import 'video_call_page.dart';
 import 'Skrining/screening_model.dart';
@@ -21,6 +17,7 @@ import '../services/chat_service.dart';
 import '../services/language_service.dart';
 import '../services/chat_notification_service.dart';
 import '../widgets/chat_notification_sheet.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
 
 
 class PilihDokterPage extends StatefulWidget {
@@ -871,95 +868,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
           // =========================================================
           // BOTTOM NAVIGATION
           // =========================================================
-          bottomNavigationBar: SafeArea(
-            top: false,
-            child: Container(
-              height: 62,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                border: Border(
-                  top: BorderSide(
-                    color: isDark
-                        ? const Color(0xFF1E293B)
-                        : const Color(0xFFE2E8F0),
-                    width: 0.8,
-                  ),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _bottomItem(
-                    context,
-                    Icons.home_outlined,
-                    tr('Home', 'Home'),
-                    false,
-                    isDark: isDark,
-                    onTap: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const HomePage(),
-                        ),
-                      );
-                    },
-                  ),
-                  _bottomItem(
-                    context,
-                    Icons.favorite_border,
-                    tr('Skrining', 'Screening'),
-                    false,
-                    isDark: isDark,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ScreeningIntroPage(),
-                        ),
-                      );
-                    },
-                  ),
-                  _bottomItem(
-                    context,
-                    Icons.medical_services,
-                    tr('Dokter', 'Doctors'),
-                    true,
-                    isDark: isDark,
-                  ),
-                  _bottomItem(
-                    context,
-                    Icons.description_outlined,
-                    tr('Riwayat', 'History'),
-                    false,
-                    isDark: isDark,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const RiwayatPage(),
-                        ),
-                      );
-                    },
-                  ),
-                  _bottomItem(
-                    context,
-                    Icons.person_outline,
-                    tr('Profil', 'Profile'),
-                    false,
-                    isDark: isDark,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ProfilPage(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
+          bottomNavigationBar: const HeartCareBottomNavBar(currentIndex: 2),
         );
       },
     );
@@ -1559,55 +1468,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // BOTTOM NAV ITEM HELPER
-  // =========================================================
-  static Widget _bottomItem(
-    BuildContext context,
-    IconData icon,
-    String label,
-    bool selected, {
-    VoidCallback? onTap,
-    bool isDark = false,
-  }) {
-    final Color activeColor =
-        isDark ? const Color(0xFF38BDF8) : const Color(0xFF1479F5);
-    final Color inactiveColor =
-        isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 23,
-                color: selected ? activeColor : inactiveColor,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                  color: selected ? activeColor : inactiveColor,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

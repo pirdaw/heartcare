@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 import '../Skrining/custom_bottom_nav_bar.dart';
-import '../screening_intro_page.dart';
-import '../home_page.dart';
-import '../riwayat_page.dart';
 import '../welcome_page.dart';
 import '../../services/auth_service.dart';
 import '../../services/profile_service.dart';
@@ -10,37 +7,6 @@ import 'data_pribadi_page.dart';
 
 class ProfilPage extends StatelessWidget {
   const ProfilPage({super.key});
-
-  void _onNavTap(BuildContext context, int index) {
-    switch (index) {
-      case 0:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomePage()),
-        );
-        break;
-      case 1:
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const ScreeningIntroPage()),
-        );
-        break;
-      case 2:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Halaman Dokter segera hadir')),
-        );
-        break;
-      case 3:
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const RiwayatPage()),
-        );
-        break;
-      case 4:
-        // Sudah berada di halaman Profil
-        break;
-    }
-  }
 
   void _showPhotoPickerOptions(BuildContext context) {
     final hasCustomPhoto = ProfileService.instance.currentImagePath != null;
@@ -443,10 +409,7 @@ class ProfilPage extends StatelessWidget {
               ),
             ),
 
-            HeartCareBottomNavBar(
-              currentIndex: 4,
-              onTap: (index) => _onNavTap(context, index),
-            ),
+            const HeartCareBottomNavBar(currentIndex: 4),
           ],
         ),
       ),

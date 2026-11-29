@@ -1,15 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:heartcare/pages/home_page.dart';
-import 'package:heartcare/pages/dokter_page.dart';
-import 'package:heartcare/pages/riwayat_page.dart';
-import 'package:heartcare/pages/Skrining/screening_input_page.dart';
-
 import '../services/theme_service.dart';
 import '../services/auth_service.dart';
-import '../services/notification_service.dart';
 import '../services/language_service.dart';
+import '../services/notification_service.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
 
 class PengaturanPage extends StatefulWidget {
   const PengaturanPage({super.key});
@@ -117,14 +111,14 @@ class _PengaturanPageState extends State<PengaturanPage> {
                 iconColor: const Color(0xFF0284C7),
                 bgColor: const Color(0xFFE0F2FE),
                 title: "1. Chat Dokter ke Pasien",
-                subtitle:
-                    "Pesan anjuran dan resep dari dokter spesialis jantung",
+                subtitle: "Pesan anjuran dan resep dari dokter spesialis jantung",
                 onTap: () {
                   Navigator.pop(context);
                   NotificationService.instance.showDoctorChatNotification(
                     context: this.context,
                     doctorName: "dr. Nurlitta Dwi, Sp.JP",
-                    message: "Halo, obat kardio diminum teratur pagi ini dan kurangi garam ya.",
+                    message:
+                        "Halo, obat kardio diminum teratur pagi ini dan kurangi garam ya.",
                     doctorSpecialty: "Spesialis Jantung & Pembuluh Darah",
                     doctorPhoto: "assets/images/dokter_nurlitta.jpg",
                   );
@@ -137,14 +131,14 @@ class _PengaturanPageState extends State<PengaturanPage> {
                 iconColor: const Color(0xFF0284C7),
                 bgColor: const Color(0xFFE0F2FE),
                 title: "2. Chat Pasien ke Dokter",
-                subtitle:
-                    "Pasien Valentino mengirim pertanyaan keluhan konsultasi",
+                subtitle: "Pasien Valentino mengirim pertanyaan keluhan konsultasi",
                 onTap: () {
                   Navigator.pop(context);
                   NotificationService.instance.showPatientChatNotification(
                     context: this.context,
                     patientName: "Valentino (Pasien)",
-                    message: "Dok, hasil tensi saya pagi ini 125/80 mmHg, apakah sudah aman?",
+                    message:
+                        "Dok, hasil tensi saya pagi ini 125/80 mmHg, apakah sudah aman?",
                     patientPhoto: "assets/images/profile_woman.png",
                   );
                 },
@@ -161,13 +155,12 @@ class _PengaturanPageState extends State<PengaturanPage> {
                   Navigator.pop(context);
                   NotificationService.instance
                       .showConsultationReminderNotification(
-                        context: this.context,
-                        doctorName: "dr. Nurlitta Dwi, Sp.JP",
-                        scheduledTime:
-                            "Jumat, 18 September 2026 pukul 10:00 WIB",
-                        doctorPhoto: "assets/images/dokter_nurlitta.jpg",
-                        doctorSpecialty: "Spesialis Jantung",
-                      );
+                    context: this.context,
+                    doctorName: "dr. Nurlitta Dwi, Sp.JP",
+                    scheduledTime: "Jumat, 18 September 2026 pukul 10:00 WIB",
+                    doctorPhoto: "assets/images/dokter_nurlitta.jpg",
+                    doctorSpecialty: "Spesialis Jantung",
+                  );
                 },
                 isDark: isDark,
               ),
@@ -180,7 +173,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
                 subtitle: "Waktunya minum Aspirin Kardio 100 mg (1 tablet)",
                 onTap: () {
                   Navigator.pop(context);
-                  NotificationService.instance.showMedicineReminderNotification(
+                  NotificationService.instance
+                      .showMedicineReminderNotification(
                     context: this.context,
                     medicineName: "Aspirin Kardio 100 mg",
                     dosage: "1 Tablet",
@@ -199,40 +193,13 @@ class _PengaturanPageState extends State<PengaturanPage> {
                 subtitle: "Kiat harian: Batasi garam < 5g dan tidur cukup",
                 onTap: () {
                   Navigator.pop(context);
-                  NotificationService.instance.showHealthEducationNotification(
+                  NotificationService.instance
+                      .showHealthEducationNotification(
                     context: this.context,
                     title: "Kiat Jantung Hari Ini",
-                    message: "Batasi asupan garam < 5g (1 sdt) per hari untuk menjaga tekanan darah dan elastisitas arteri jantung.",
+                    message:
+                        "Batasi asupan garam < 5g (1 sdt) per hari untuk menjaga tekanan darah dan elastisitas arteri jantung.",
                   );
-                },
-                isDark: isDark,
-              ),
-              // 6. Uji Coba Saat Aplikasi Diminimalkan / Ditutup (Jeda 5 Detik)
-              _buildTestNotifTile(
-                icon: Icons.timer_outlined,
-                iconColor: const Color(0xFF10B981),
-                bgColor: const Color(0xFFD1FAE5),
-                title: "6. Tes Notifikasi Sistem (Jeda 5 Detik)",
-                subtitle: "Ketuk lalu segera minimize/tutup app untuk melihat pop-up di layar HP",
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        "⏱️ Timer 5 detik aktif! Silakan tekan tombol Home / minimize aplikasi sekarang.",
-                      ),
-                      duration: Duration(seconds: 4),
-                      behavior: SnackBarBehavior.floating,
-                      backgroundColor: Color(0xFF0284C7),
-                    ),
-                  );
-                  Timer(const Duration(seconds: 5), () {
-                    NotificationService.triggerSystemNotification(
-                      title: "dr. Nurlitta Dwi, Sp.JP",
-                      message: "Halo, ini notifikasi chat dokter yang berhasil muncul di HP saat aplikasi diminimalkan/layar kunci!",
-                      isCall: false,
-                    );
-                  });
                 },
                 isDark: isDark,
               ),
@@ -347,9 +314,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
               ),
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
-                ),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               child: SingleChildScrollView(
                 child: Column(
@@ -410,10 +376,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              tr(
-                                "Masukkan kata sandi baru untuk akun Anda",
-                                "Enter a new password for your account",
-                              ),
+                              tr("Masukkan kata sandi baru untuk akun Anda", "Enter a new password for your account"),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: isDark
@@ -456,7 +419,10 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         gradient: const LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [Color(0xFF0098B9), Color(0xFF0284C7)],
+                          colors: [
+                            Color(0xFF0098B9),
+                            Color(0xFF0284C7),
+                          ],
                         ),
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
@@ -481,11 +447,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        tr(
-                                          "Semua kolom kata sandi harus diisi",
-                                          "All password fields must be filled",
-                                        ),
-                                      ),
+                                          tr("Semua kolom kata sandi harus diisi", "All password fields must be filled")),
                                       backgroundColor: Colors.redAccent,
                                       behavior: SnackBarBehavior.floating,
                                     ),
@@ -496,11 +458,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        tr(
-                                          "Kata sandi baru minimal 6 karakter",
-                                          "New password must be at least 6 characters",
-                                        ),
-                                      ),
+                                          tr("Kata sandi baru minimal 6 karakter", "New password must be at least 6 characters")),
                                       backgroundColor: Colors.redAccent,
                                       behavior: SnackBarBehavior.floating,
                                     ),
@@ -511,11 +469,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        tr(
-                                          "Konfirmasi kata sandi tidak cocok",
-                                          "Password confirmation does not match",
-                                        ),
-                                      ),
+                                          tr("Konfirmasi kata sandi tidak cocok", "Password confirmation does not match")),
                                       backgroundColor: Colors.redAccent,
                                       behavior: SnackBarBehavior.floating,
                                     ),
@@ -545,12 +499,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
                                 if (!mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text(
-                                      tr(
-                                        "Kata sandi berhasil diperbarui",
-                                        "Password updated successfully",
-                                      ),
-                                    ),
+                                    content:
+                                        Text(tr("Kata sandi berhasil diperbarui", "Password updated successfully")),
                                     backgroundColor: const Color(0xFF0098B9),
                                     behavior: SnackBarBehavior.floating,
                                   ),
@@ -621,10 +571,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
               color: isDark ? Colors.white : const Color(0xFF0F172A),
             ),
             decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 11,
-              ),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               filled: true,
               fillColor: isDark
                   ? const Color(0xFF0F172A)
@@ -647,10 +595,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(
-                  color: Color(0xFF0098B9),
-                  width: 1.5,
-                ),
+                borderSide: const BorderSide(color: Color(0xFF0098B9), width: 1.5),
               ),
               suffixIcon: IconButton(
                 icon: Icon(
@@ -678,9 +623,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
       builder: (context) {
         return AlertDialog(
           backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Row(
             children: [
               Container(
@@ -714,16 +658,16 @@ class _PengaturanPageState extends State<PengaturanPage> {
                 decoration: BoxDecoration(
                   color: selectedLanguage == LanguageService.indonesian
                       ? (isDark
-                            ? const Color(0xFF0E2A3B)
-                            : const Color(0xFFE0F7FC))
+                          ? const Color(0xFF0E2A3B)
+                          : const Color(0xFFE0F7FC))
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selectedLanguage == LanguageService.indonesian
                         ? const Color(0xFF0098B9)
                         : (isDark
-                              ? const Color(0xFF334155)
-                              : const Color(0xFFE2E8F0)),
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0)),
                   ),
                 ),
                 child: ListTile(
@@ -738,18 +682,12 @@ class _PengaturanPageState extends State<PengaturanPage> {
                     ),
                   ),
                   trailing: selectedLanguage == LanguageService.indonesian
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          color: Color(0xFF0098B9),
-                        )
+                      ? const Icon(Icons.check_circle_rounded,
+                          color: Color(0xFF0098B9))
                       : null,
                   onTap: () async {
-                    setState(
-                      () => selectedLanguage = LanguageService.indonesian,
-                    );
-                    await LanguageService.setLanguage(
-                      LanguageService.indonesian,
-                    );
+                    setState(() => selectedLanguage = LanguageService.indonesian);
+                    await LanguageService.setLanguage(LanguageService.indonesian);
                     if (context.mounted) {
                       Navigator.pop(context);
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -773,16 +711,16 @@ class _PengaturanPageState extends State<PengaturanPage> {
                 decoration: BoxDecoration(
                   color: selectedLanguage == LanguageService.english
                       ? (isDark
-                            ? const Color(0xFF0E2A3B)
-                            : const Color(0xFFE0F7FC))
+                          ? const Color(0xFF0E2A3B)
+                          : const Color(0xFFE0F7FC))
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: selectedLanguage == LanguageService.english
                         ? const Color(0xFF0098B9)
                         : (isDark
-                              ? const Color(0xFF334155)
-                              : const Color(0xFFE2E8F0)),
+                            ? const Color(0xFF334155)
+                            : const Color(0xFFE2E8F0)),
                   ),
                 ),
                 child: ListTile(
@@ -797,10 +735,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
                     ),
                   ),
                   trailing: selectedLanguage == LanguageService.english
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          color: Color(0xFF0098B9),
-                        )
+                      ? const Icon(Icons.check_circle_rounded,
+                          color: Color(0xFF0098B9))
                       : null,
                   onTap: () async {
                     setState(() => selectedLanguage = LanguageService.english);
@@ -843,9 +779,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
             final isDark = themeMode == ThemeMode.dark;
 
             return Scaffold(
-              backgroundColor: isDark
-                  ? const Color(0xFF0F172A)
-                  : const Color(0xFFF8FAFC),
+              backgroundColor:
+                  isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
               appBar: AppBar(
                 backgroundColor: Colors.transparent,
                 elevation: 0,
@@ -863,9 +798,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: isDark ? 0.2 : 0.04,
-                          ),
+                          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
                           blurRadius: 4,
                           offset: const Offset(0, 1),
                         ),
@@ -894,9 +827,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
               ),
               body: Container(
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0F172A)
-                      : const Color(0xFFF8FAFC),
+                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
@@ -916,10 +847,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
                 ),
                 child: SafeArea(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 14,
-                    ),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -931,9 +860,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A),
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -942,10 +869,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         _pengaturanCard(
                           icon: Icons.lock_reset_rounded,
                           title: tr("Ubah kata sandi", "Change password"),
-                          subtitle: tr(
-                            "Perbarui kata sandi akun Anda",
-                            "Update your account password",
-                          ),
+                          subtitle: tr("Perbarui kata sandi akun Anda", "Update your account password"),
                           onTap: _showChangePasswordDialog,
                           isDark: isDark,
                         ),
@@ -958,27 +882,19 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         Row(
                           children: [
                             Text(
-                              tr(
-                                "Notifikasi Pop-up Layar",
-                                "Screen Pop-up Notifications",
-                              ),
+                              tr("Notifikasi Pop-up Layar", "Screen Pop-up Notifications"),
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0F172A),
+                                color: isDark ? Colors.white : const Color(0xFF0F172A),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
+                                  horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF0284C7)
-                                    .withValues(alpha: 0.15),
+                                color: const Color(0xFF0284C7).withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: const Text(
@@ -997,20 +913,12 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         // CARD UJI COBA NOTIFIKASI POP-UP
                         _pengaturanCard(
                           icon: Icons.notifications_active_rounded,
-                          title: tr(
-                            "Uji Coba Notifikasi Pop-up",
-                            "Test Pop-up Notifications",
-                          ),
-                          subtitle: tr(
-                            "Simulasi 5 jenis notifikasi melayang di atas layar",
-                            "Simulate 5 floating notification types",
-                          ),
+                          title: tr("Uji Coba Notifikasi Pop-up", "Test Pop-up Notification"),
+                          subtitle: tr("Simulasi 5 jenis notifikasi melayang di atas layar", "Simulate 5 floating pop-up notifications"),
                           onTap: _showNotificationTestSheet,
                           trailing: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
+                                horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(
                               color: const Color(0xFF0284C7),
                               borderRadius: BorderRadius.circular(10),
@@ -1041,22 +949,12 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         // TOGGLE CHAT DOKTER & PASIEN
                         _pengaturanCard(
                           icon: Icons.chat_rounded,
-                          title: tr(
-                            "Notifikasi Chat Pasien & Dokter",
-                            "Patient & Doctor Chat Notifications",
-                          ),
+                          title: tr("Notifikasi Chat Pasien & Dokter", "Patient & Doctor Chat Notifications"),
                           subtitle: NotificationService.instance.enableChat
-                              ? tr(
-                                  "Pop-up aktif saat pesan baru diterima",
-                                  "Pop-up active on new message",
-                                )
-                              : tr(
-                                  "Pop-up chat dinonaktifkan",
-                                  "Chat pop-ups disabled",
-                                ),
+                              ? tr("Pop-up aktif saat pesan baru diterima", "Pop-up active on new message")
+                              : tr("Pop-up chat dinonaktifkan", "Chat pop-up disabled"),
                           onTap: () {
-                            final val =
-                                !NotificationService.instance.enableChat;
+                            final val = !NotificationService.instance.enableChat;
                             NotificationService.instance
                                 .setNotificationPreference(enableChat: val);
                           },
@@ -1075,22 +973,12 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         // TOGGLE PENGINGAT MINUM OBAT
                         _pengaturanCard(
                           icon: Icons.medication_rounded,
-                          title: tr(
-                            "Pengingat Minum Obat",
-                            "Medicine Reminders",
-                          ),
+                          title: tr("Pengingat Minum Obat", "Medicine Reminder"),
                           subtitle: NotificationService.instance.enableMedicine
-                              ? tr(
-                                  "Pop-up aktif sesuai jam minum obat",
-                                  "Pop-up active based on schedule",
-                                )
-                              : tr(
-                                  "Pop-up pengingat obat dinonaktifkan",
-                                  "Medicine reminders disabled",
-                                ),
+                              ? tr("Pop-up aktif sesuai jam minum obat", "Pop-up active at medicine time")
+                              : tr("Pop-up pengingat obat dinonaktifkan", "Medicine reminder disabled"),
                           onTap: () {
-                            final val =
-                                !NotificationService.instance.enableMedicine;
+                            final val = !NotificationService.instance.enableMedicine;
                             NotificationService.instance
                                 .setNotificationPreference(enableMedicine: val);
                           },
@@ -1100,9 +988,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                             activeThumbColor: Colors.white,
                             onChanged: (val) {
                               NotificationService.instance
-                                  .setNotificationPreference(
-                                    enableMedicine: val,
-                                  );
+                                  .setNotificationPreference(enableMedicine: val);
                             },
                           ),
                           isDark: isDark,
@@ -1111,39 +997,23 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         // TOGGLE PENGINGAT JADWAL KONSULTASI
                         _pengaturanCard(
                           icon: Icons.event_available_rounded,
-                          title: tr(
-                            "Pengingat Jadwal Konsultasi",
-                            "Consultation Schedule Reminders",
-                          ),
-                          subtitle:
-                              NotificationService.instance.enableConsultation
-                              ? tr(
-                                  "Pop-up aktif sebelum sesi temu dokter",
-                                  "Pop-up active before consultation",
-                                )
-                              : tr(
-                                  "Pop-up jadwal konsultasi dinonaktifkan",
-                                  "Consultation reminders disabled",
-                                ),
+                          title: tr("Pengingat Jadwal Konsultasi", "Consultation Schedule Reminder"),
+                          subtitle: NotificationService.instance.enableConsultation
+                              ? tr("Pop-up aktif sebelum sesi temu dokter", "Pop-up active before consultation")
+                              : tr("Pop-up jadwal konsultasi dinonaktifkan", "Schedule reminder disabled"),
                           onTap: () {
-                            final val = !NotificationService
-                                .instance
-                                .enableConsultation;
+                            final val =
+                                !NotificationService.instance.enableConsultation;
                             NotificationService.instance
-                                .setNotificationPreference(
-                                  enableConsultation: val,
-                                );
+                                .setNotificationPreference(enableConsultation: val);
                           },
                           trailing: Switch.adaptive(
-                            value:
-                                NotificationService.instance.enableConsultation,
+                            value: NotificationService.instance.enableConsultation,
                             activeTrackColor: const Color(0xFF0098B9),
                             activeThumbColor: Colors.white,
                             onChanged: (val) {
                               NotificationService.instance
-                                  .setNotificationPreference(
-                                    enableConsultation: val,
-                                  );
+                                  .setNotificationPreference(enableConsultation: val);
                             },
                           ),
                           isDark: isDark,
@@ -1152,26 +1022,14 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         // TOGGLE EDUKASI KESEHATAN JANTUNG
                         _pengaturanCard(
                           icon: Icons.health_and_safety_rounded,
-                          title: tr(
-                            "Edukasi & Tips Jantung Harian",
-                            "Daily Heart Tips & Education",
-                          ),
+                          title: tr("Edukasi & Tips Jantung Harian", "Heart Health Education & Tips"),
                           subtitle: NotificationService.instance.enableEducation
-                              ? tr(
-                                  "Pop-up kiat kesehatan aktif berkala",
-                                  "Health tips pop-up active",
-                                )
-                              : tr(
-                                  "Pop-up edukasi dinonaktifkan",
-                                  "Education pop-ups disabled",
-                                ),
+                              ? tr("Pop-up kiat kesehatan aktif berkala", "Health tips pop-up active")
+                              : tr("Pop-up edukasi dinonaktifkan", "Education pop-up disabled"),
                           onTap: () {
-                            final val =
-                                !NotificationService.instance.enableEducation;
+                            final val = !NotificationService.instance.enableEducation;
                             NotificationService.instance
-                                .setNotificationPreference(
-                                  enableEducation: val,
-                                );
+                                .setNotificationPreference(enableEducation: val);
                           },
                           trailing: Switch.adaptive(
                             value: NotificationService.instance.enableEducation,
@@ -1179,9 +1037,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                             activeThumbColor: Colors.white,
                             onChanged: (val) {
                               NotificationService.instance
-                                  .setNotificationPreference(
-                                    enableEducation: val,
-                                  );
+                                  .setNotificationPreference(enableEducation: val);
                             },
                           ),
                           isDark: isDark,
@@ -1190,16 +1046,14 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         const SizedBox(height: 22),
 
                         // ==========================================================
-                        // SECTION 2: LAINNYA
+                        // SECTION 3: LAINNYA
                         // ==========================================================
                         Text(
                           tr("Lainnya", "Others"),
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF0F172A),
+                            color: isDark ? Colors.white : const Color(0xFF0F172A),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1218,14 +1072,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
                           icon: Icons.nightlight_round,
                           title: tr("Mode Gelap", "Dark Mode"),
                           subtitle: isDark
-                              ? tr(
-                                  "Mode gelap sedang aktif",
-                                  "Dark mode is currently active",
-                                )
-                              : tr(
-                                  "Aktifkan tema tampilan gelap",
-                                  "Enable dark display theme",
-                                ),
+                              ? tr("Mode gelap sedang aktif", "Dark mode is currently active")
+                              : tr("Aktifkan tema tampilan gelap", "Enable dark display theme"),
                           onTap: () {
                             final newVal = !ThemeService.isDarkMode;
                             ThemeService.toggleTheme(newVal);
@@ -1233,14 +1081,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
                               SnackBar(
                                 content: Text(
                                   newVal
-                                      ? tr(
-                                          "Mode Gelap diaktifkan",
-                                          "Dark Mode enabled",
-                                        )
-                                      : tr(
-                                          "Mode Terang diaktifkan",
-                                          "Light Mode enabled",
-                                        ),
+                                      ? tr("Mode Gelap diaktifkan", "Dark Mode enabled")
+                                      : tr("Mode Terang diaktifkan", "Light Mode enabled"),
                                 ),
                                 duration: const Duration(seconds: 1),
                                 backgroundColor: const Color(0xFF0098B9),
@@ -1258,14 +1100,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
                                 SnackBar(
                                   content: Text(
                                     val
-                                        ? tr(
-                                            "Mode Gelap diaktifkan",
-                                            "Dark Mode enabled",
-                                          )
-                                        : tr(
-                                            "Mode Terang diaktifkan",
-                                            "Light Mode enabled",
-                                          ),
+                                        ? tr("Mode Gelap diaktifkan", "Dark Mode enabled")
+                                        : tr("Mode Terang diaktifkan", "Light Mode enabled"),
                                   ),
                                   duration: const Duration(seconds: 1),
                                   backgroundColor: const Color(0xFF0098B9),
@@ -1281,7 +1117,10 @@ class _PengaturanPageState extends State<PengaturanPage> {
                   ),
                 ),
               ),
-              bottomNavigationBar: _buildBottomNav(context, isDark: isDark),
+              bottomNavigationBar: const HeartCareBottomNavBar(
+                currentIndex: 4,
+                isSubpage: true,
+              ),
             );
           },
         );
@@ -1304,8 +1143,14 @@ class _PengaturanPageState extends State<PengaturanPage> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? const [Color(0xFF1E293B), Color(0xFF0E2536)]
-              : const [Color(0xFFE2F7FB), Color(0xFFC7EBF4)],
+              ? const [
+                  Color(0xFF1E293B),
+                  Color(0xFF0E2536),
+                ]
+              : const [
+                  Color(0xFFE2F7FB),
+                  Color(0xFFC7EBF4),
+                ],
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
@@ -1314,9 +1159,8 @@ class _PengaturanPageState extends State<PengaturanPage> {
         ),
         boxShadow: [
           BoxShadow(
-            color: (isDark ? Colors.black : const Color(0xFF0098B9)).withValues(
-              alpha: isDark ? 0.25 : 0.08,
-            ),
+            color: (isDark ? Colors.black : const Color(0xFF0098B9))
+                .withValues(alpha: isDark ? 0.25 : 0.08),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -1364,9 +1208,7 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF0F172A),
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -1403,122 +1245,6 @@ class _PengaturanPageState extends State<PengaturanPage> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBottomNav(BuildContext context, {bool isDark = false}) {
-    return Container(
-      height: 64,
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? const Color(0xFF1E293B) : Colors.grey.shade200,
-          ),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _navItem(
-            context,
-            Icons.home_outlined,
-            tr("Home", "Home"),
-            0,
-            isDark: isDark,
-          ),
-          _navItem(
-            context,
-            Icons.favorite_border,
-            tr("Skrining", "Screening"),
-            1,
-            isDark: isDark,
-          ),
-          _navItem(
-            context,
-            Icons.person_outline,
-            tr("Dokter", "Doctors"),
-            2,
-            isDark: isDark,
-          ),
-          _navItem(
-            context,
-            Icons.description_outlined,
-            tr("Riwayat", "History"),
-            3,
-            isDark: isDark,
-          ),
-          _navItem(
-            context,
-            Icons.person_rounded,
-            tr("Profil", "Profile"),
-            4,
-            active: true,
-            isDark: isDark,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _navItem(
-    BuildContext context,
-    IconData icon,
-    String label,
-    int index, {
-    bool active = false,
-    bool isDark = false,
-  }) {
-    final activeColor = isDark
-        ? const Color(0xFF38BDF8)
-        : const Color(0xFF1479F5);
-    final inactiveColor = isDark ? const Color(0xFF94A3B8) : Colors.black87;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (active) return;
-        if (index == 0) {
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(builder: (context) => const HomePage()),
-            (route) => false,
-          );
-        } else if (index == 1) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const ScreeningInputPage()),
-          );
-        } else if (index == 2) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const PilihDokterPage()),
-          );
-        } else if (index == 3) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const RiwayatPage()),
-          );
-        }
-      },
-      child: SizedBox(
-        width: 55,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 24, color: active ? activeColor : inactiveColor),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                color: active ? activeColor : inactiveColor,
-              ),
-            ),
-          ],
         ),
       ),
     );
