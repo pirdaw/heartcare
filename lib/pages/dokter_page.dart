@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -8,13 +10,15 @@ import 'profil_page.dart';
 import 'screening_intro_page.dart';
 import 'riwayat_page.dart';
 import 'signup_page.dart';
+import 'video_call_page.dart';
 import 'Skrining/screening_model.dart';
 import '../services/theme_service.dart';
 import '../services/doctor_service.dart';
 import '../services/user_profile_service.dart';
-
+import '../services/profile_service.dart';
+import '../services/call_service.dart';
+import '../services/chat_service.dart';
 import '../services/language_service.dart';
-
 import '../services/chat_notification_service.dart';
 import '../widgets/chat_notification_sheet.dart';
 
@@ -41,11 +45,61 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
   String _searchQuery = '';
   String _selectedCategory = 'Semua';
   List<Map<String, dynamic>> _cachedDoctors = [];
+  List<Map<String, dynamic>> _doctorsCollectionList = [];
   bool _isActionLoading = false;
+  bool _initialLoadTimedOut = false;
+  Timer? _loadingTimeoutTimer;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _doctorsColSub;
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _usersStream;
 
   @override
   void initState() {
     super.initState();
+    // Stream utama ke koleksi users (disimpan di State agar tidak di-reset saat rebuild)
+    _usersStream = FirebaseFirestore.instance.collection('users').snapshots();
+
+    // Muat cache lokal segera agar halaman langsung tampil tanpa menunggu jaringan
+    _loadCachedDoctors();
+
+    // Pantau juga koleksi doctors sebagai sumber tambahan
+    _doctorsColSub = FirebaseFirestore.instance
+        .collection('doctors')
+        .snapshots()
+        .listen(
+          (snap) {
+            final List<Map<String, dynamic>> list = [];
+            for (final doc in snap.docs) {
+              final data = doc.data();
+              if (DoctorService.isRealDoctorAccount(data, doc.id)) {
+                final normalized = DoctorService.normalizeDoctorData(
+                  id: doc.id,
+                  data: data,
+                );
+                list.add(normalized);
+                DoctorService.instance.cacheDoctor(normalized);
+              }
+            }
+            if (mounted) {
+              setState(() {
+                _doctorsCollectionList = list;
+              });
+            }
+          },
+          onError: (e) {
+            debugPrint('[PilihDokterPage] Doctors collection stream info: $e');
+          },
+        );
+
+    // Pastikan indikator loading tidak berputar terus-menerus jika Firestore lambat/offline
+    _loadingTimeoutTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted && !_initialLoadTimedOut) {
+        setState(() {
+          _initialLoadTimedOut = true;
+        });
+      }
+    });
+
+    // Jalankan pembersihan akun dummy di latar belakang tanpa memblokir tampilan awal
     DoctorService.instance.cleanupDummyDoctors().then((_) {
       _loadCachedDoctors();
     });
@@ -60,8 +114,64 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
     }
   }
 
+  Future<void> _refreshDoctorsFromServer() async {
+    setState(() {
+      _isActionLoading = true;
+    });
+    try {
+      final usersSnap = await FirebaseFirestore.instance
+          .collection('users')
+          .get(const GetOptions(source: Source.serverAndCache))
+          .timeout(const Duration(seconds: 8));
+      for (final doc in usersSnap.docs) {
+        final data = doc.data();
+        if (DoctorService.isRealDoctorAccount(data, doc.id)) {
+          final normalized = DoctorService.normalizeDoctorData(
+            id: doc.id,
+            data: data,
+          );
+          await DoctorService.instance.cacheDoctor(normalized);
+        }
+      }
+
+      final doctorsSnap = await FirebaseFirestore.instance
+          .collection('doctors')
+          .get(const GetOptions(source: Source.serverAndCache))
+          .timeout(const Duration(seconds: 6));
+      final List<Map<String, dynamic>> colList = [];
+      for (final doc in doctorsSnap.docs) {
+        final data = doc.data();
+        if (DoctorService.isRealDoctorAccount(data, doc.id)) {
+          final normalized = DoctorService.normalizeDoctorData(
+            id: doc.id,
+            data: data,
+          );
+          colList.add(normalized);
+          await DoctorService.instance.cacheDoctor(normalized);
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _doctorsCollectionList = colList;
+        });
+      }
+      await _loadCachedDoctors();
+    } catch (e) {
+      debugPrint('[PilihDokterPage] Refresh doctors error: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isActionLoading = false;
+          _initialLoadTimedOut = true;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
+    _loadingTimeoutTimer?.cancel();
+    _doctorsColSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -126,19 +236,22 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                 builder: (context, _) {
                   final authUser = FirebaseAuth.instance.currentUser;
                   final profile = UserProfileService.instance.currentProfile;
-                  final patientId = authUser?.uid ?? authUser?.email ?? profile.nama;
+                  final patientId =
+                      authUser?.uid ?? authUser?.email ?? profile.nama;
                   final patientName = profile.nama.isNotEmpty
                       ? profile.nama
                       : (authUser?.displayName ?? 'Pasien');
                   final unread = ChatNotificationService.instance
                       .getUnreadCountForPatientAccount(
-                    patientId: patientId,
-                    patientName: patientName,
-                  );
+                        patientId: patientId,
+                        patientName: patientName,
+                      );
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: Material(
-                      color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+                      color: isDark
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
@@ -158,7 +271,9 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                               Icon(
                                 Icons.notifications_outlined,
                                 size: 20,
-                                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                color: isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A),
                               ),
                               if (unread > 0)
                                 Positioned(
@@ -208,9 +323,8 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => const SignupPage(
-                            initialRole: 'doctor',
-                          ),
+                          builder: (context) =>
+                              const SignupPage(initialRole: 'doctor'),
                         ),
                       );
                     },
@@ -249,12 +363,20 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
             ],
           ),
           body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream:
-                FirebaseFirestore.instance.collection('users').snapshots(),
+            stream: _usersStream,
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting &&
-                  !snapshot.hasData &&
-                  _cachedDoctors.isEmpty) {
+              final isWaitingServer =
+                  (snapshot.connectionState == ConnectionState.waiting &&
+                      !snapshot.hasData) ||
+                  (snapshot.hasData &&
+                      snapshot.data!.docs.isEmpty &&
+                      snapshot.data!.metadata.isFromCache);
+
+              if (isWaitingServer &&
+                  !snapshot.hasError &&
+                  !_initialLoadTimedOut &&
+                  _cachedDoctors.isEmpty &&
+                  _doctorsCollectionList.isEmpty) {
                 return const Center(child: CircularProgressIndicator());
               }
 
@@ -279,7 +401,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                 }
               }
 
-              // Gabungkan dokter dari Firestore dan Cache Lokal (Hanya Akun Asli & Deduplikasi)
+              // Gabungkan dokter dari Cache Lokal, koleksi Doctors, dan koleksi Users
               final Map<String, Map<String, dynamic>> mergedMap = {};
               for (final d in _cachedDoctors) {
                 final id = (d['id'] ?? d['uid'] ?? '').toString();
@@ -288,6 +410,11 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                       (d['id'] ?? d['uid'] ?? d['email'] ?? d['nama']).toString();
                   mergedMap[key] = d;
                 }
+              }
+              for (final d in _doctorsCollectionList) {
+                final key =
+                    (d['id'] ?? d['uid'] ?? d['email'] ?? d['nama']).toString();
+                mergedMap[key] = d;
               }
               for (final d in firestoreDoctors) {
                 final key =
@@ -607,6 +734,107 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                         child: _doctorCard(
                                           dokter: dokter,
                                           isDark: isDark,
+                                          onVideoCall: () async {
+                                            final userProfile =
+                                                UserProfileService
+                                                    .instance
+                                                    .currentProfile;
+                                            final patientPhoto =
+                                                userProfile
+                                                    .fotoProfil
+                                                    .isNotEmpty
+                                                ? userProfile.fotoProfil
+                                                : (ProfileService
+                                                          .instance
+                                                          .currentImagePath ??
+                                                      '');
+                                            final currentUid =
+                                                FirebaseAuth
+                                                    .instance
+                                                    .currentUser
+                                                    ?.uid ??
+                                                '';
+                                            final patientId =
+                                                currentUid.isNotEmpty
+                                                ? currentUid
+                                                : 'patient_${userProfile.nama.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
+                                            final doctorId =
+                                                (dokter['id'] as String? ??
+                                                        dokter['uid']
+                                                            as String? ??
+                                                        dokter['nama']
+                                                            as String)
+                                                    .trim();
+                                            final chatId = ChatService.instance
+                                                .computeChatId(
+                                                  patientId: patientId,
+                                                  doctorId: doctorId,
+                                                );
+
+                                            final callId = await CallService
+                                                .instance
+                                                .createCallSession(
+                                                  callerName:
+                                                      userProfile
+                                                          .nama
+                                                          .isNotEmpty
+                                                      ? userProfile.nama
+                                                      : 'Pasien HeartCare',
+                                                  callerPhoto: patientPhoto,
+                                                  callerRole: 'patient',
+                                                  receiverRole: 'doctor',
+                                                  doctorId: doctorId,
+                                                  doctorName:
+                                                      dokter['nama'] as String,
+                                                  doctorPhoto:
+                                                      dokter['foto'] as String,
+                                                  doctorSpecialty:
+                                                      dokter['spesialis']
+                                                          as String,
+                                                  patientName:
+                                                      userProfile
+                                                          .nama
+                                                          .isNotEmpty
+                                                      ? userProfile.nama
+                                                      : 'Pasien HeartCare',
+                                                  patientPhoto: patientPhoto,
+                                                  patientId: patientId,
+                                                  chatId: chatId,
+                                                );
+                                            if (context.mounted) {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (context) =>
+                                                      VideoCallPage(
+                                                        callId: callId,
+                                                        isCaller: true,
+                                                        isDoctorView: false,
+                                                        doctorId: doctorId,
+                                                        doctorName:
+                                                            dokter['nama']
+                                                                as String,
+                                                        doctorPhoto:
+                                                            dokter['foto']
+                                                                as String,
+                                                        doctorSpecialty:
+                                                            dokter['spesialis']
+                                                                as String,
+                                                        patientName:
+                                                            userProfile
+                                                                .nama
+                                                                .isNotEmpty
+                                                            ? userProfile.nama
+                                                            : 'Pasien HeartCare',
+                                                        patientPhoto:
+                                                            patientPhoto,
+                                                        patientId: patientId,
+                                                        chatId: chatId,
+                                                      ),
+                                                ),
+                                              );
+                                            }
+                                          },
                                           onDirectChat: () {
                                             Navigator.push(
                                               context,
@@ -797,6 +1025,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
   Widget _doctorCard({
     required Map<String, dynamic> dokter,
     required bool isDark,
+    required VoidCallback onVideoCall,
     required VoidCallback onDirectChat,
   }) {
     final isOnline = dokter['isOnline'] == true;
@@ -964,109 +1193,163 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
 
           const SizedBox(width: 8),
 
-          // TOMBOL CHAT / PESAN
-          ListenableBuilder(
-            listenable: ChatNotificationService.instance,
-            builder: (context, _) {
-              final unread = ChatNotificationService.instance
-                  .getUnreadCountForDoctorName(dokter['nama'] as String? ?? '');
-
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: onDirectChat,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: isOnline
-                              ? const LinearGradient(
-                                  colors: [Color(0xFF0EA5E9), Color(0xFF0284C7)],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                )
-                              : LinearGradient(
-                                  colors: isDark
-                                      ? [const Color(0xFF334155), const Color(0xFF1E293B)]
-                                      : [const Color(0xFF64748B), const Color(0xFF475569)],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: (isOnline
-                                      ? const Color(0xFF0284C7)
-                                      : const Color(0xFF475569))
-                                  .withValues(alpha: 0.3),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isOnline ? Icons.chat_bubble_rounded : Icons.mark_chat_unread_outlined,
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isOnline ? tr('Chat', 'Chat') : tr('Pesan', 'Message'),
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
+          // AKSI DOKTER: VIDEO CALL & CHAT
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // TOMBOL VIDEO CALL LANGSUNG
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: onVideoCall,
+                  child: Container(
+                    width: 58,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF10B981), Color(0xFF059669)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                    ),
-                  ),
-                  if (unread > 0)
-                    Positioned(
-                      top: -6,
-                      right: -6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                            width: 1.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFEF4444).withValues(alpha: 0.4),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF10B981)
+                              .withValues(alpha: 0.35),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
                         ),
-                        child: Text(
-                          unread > 9 ? '9+' : '$unread',
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.videocam_rounded,
+                          color: Colors.white,
+                          size: 16,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tr('Video', 'Video'),
                           style: const TextStyle(
-                            color: Colors.white,
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
-                            height: 1,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 6),
+
+              // TOMBOL CHAT / PESAN DENGAN UNREAD BADGE
+              ListenableBuilder(
+                listenable: ChatNotificationService.instance,
+                builder: (context, _) {
+                  final unread = ChatNotificationService.instance
+                      .getUnreadCountForDoctorName(dokter['nama'] as String? ?? '');
+
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: onDirectChat,
+                          child: Container(
+                            width: 58,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              gradient: isOnline
+                                  ? const LinearGradient(
+                                      colors: [Color(0xFF0EA5E9), Color(0xFF0284C7)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    )
+                                  : LinearGradient(
+                                      colors: isDark
+                                          ? [const Color(0xFF334155), const Color(0xFF1E293B)]
+                                          : [const Color(0xFF64748B), const Color(0xFF475569)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                              borderRadius: BorderRadius.circular(10),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: (isOnline
+                                          ? const Color(0xFF0284C7)
+                                          : const Color(0xFF475569))
+                                      .withValues(alpha: 0.3),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isOnline ? Icons.chat_bubble_rounded : Icons.mark_chat_unread_outlined,
+                                  color: Colors.white,
+                                  size: 15,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isOnline ? tr('Chat', 'Chat') : tr('Pesan', 'Message'),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              );
-            },
+                      if (unread > 0)
+                        Positioned(
+                          top: -4,
+                          right: -4,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEF4444),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFEF4444).withValues(alpha: 0.4),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              unread > 9 ? '9+' : '$unread',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                height: 1,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
         ],
       ),
@@ -1122,6 +1405,34 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
               ),
             ),
             const SizedBox(height: 20),
+
+            // Tombol 0: Muat Ulang dari Server
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: _isActionLoading ? null : _refreshDoctorsFromServer,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(
+                  _isActionLoading
+                      ? 'Memuat Ulang Dokter...'
+                      : 'Muat Ulang Daftar Dokter',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0EA5E9),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 10),
 
             // Tombol 1: Daftar Akun Dokter Baru
             SizedBox(

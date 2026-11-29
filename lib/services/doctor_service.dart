@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'platform_file_helper.dart';
 
 /// Layanan terpusat untuk registrasi, sinkronisasi, dan penemuan akun dokter autentik
 /// dengan sinkronisasi Firestore (users & doctors) + Cache Lokal (SharedPreferences).
@@ -17,6 +19,7 @@ class DoctorService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   static const String _prefKeyDoctors = 'heartcare_registered_doctors_v2';
+  Future<void>? _cleanupInFlight;
 
   /// Cek apakah suatu dokumen adalah akun dokter
   static bool isDoctorDocument(Map<String, dynamic> data) {
@@ -30,7 +33,9 @@ class DoctorService {
     if (sip.isNotEmpty) return true;
 
     final nama = (data['nama'] as String? ?? '').trim().toLowerCase();
-    if (nama.startsWith('dr.') || nama.startsWith('dr ') || nama.contains('dokter')) {
+    if (nama.startsWith('dr.') ||
+        nama.startsWith('dr ') ||
+        nama.contains('dokter')) {
       return true;
     }
 
@@ -42,9 +47,9 @@ class DoctorService {
     return false;
   }
 
-  /// Cek apakah suatu dokumen adalah akun dokter aktif yang dipertahankan
-  /// Sesuai permintaan: saat ini hanya akun dokter utama paling bawah
-  /// (yaitu dr.Kavalera Valent, S.T.,...) yang aktif dipakai di sistem.
+  /// Cek apakah suatu dokumen adalah akun dokter aktif yang dipertahankan.
+  /// Mengabaikan akun dummy/placeholder lama, namun tetap mempertahankan semua dokter terdaftar
+  /// (misalnya dr. Asya, dr. Kavalera Valent, S.T., dan dokter aktif lainnya).
   static bool isTargetActiveDoctor(Map<String, dynamic> data, String id) {
     final cleanId = id.trim().toLowerCase();
     if (cleanId.startsWith('dr_valent_') ||
@@ -58,17 +63,16 @@ class DoctorService {
       return false;
     }
 
-    final rawName =
-        (data['nama'] as String? ?? data['name'] as String? ?? '').trim();
+    final rawName = (data['nama'] as String? ?? data['name'] as String? ?? '')
+        .trim();
     final nama = rawName.toLowerCase();
 
     // 1. Abaikan akun placeholder / default HeartCare
-    if (nama.contains('heartcare') || nama == 'dr. dokter heartcare') {
+    if (nama == 'dr. dokter heartcare' || nama == 'dokter heartcare') {
       return false;
     }
 
-    // 2. Akun dokter aktif yang dipertahankan:
-    // Jika dokter lama Valent / Kavalera, wajib memiliki gelar S.T.
+    // 2. Jika dokter lama Valent / Kavalera, wajib memiliki gelar S.T.
     final bool hasValentOrKavalera =
         nama.contains('valent') || nama.contains('kavalera');
     final bool hasDegreeST =
@@ -78,10 +82,16 @@ class DoctorService {
       return hasDegreeST;
     }
 
-    // Akun dokter yang mendaftar resmi dengan SIP dan role doctor
+    // 3. Pertahankan semua akun dokter aktif lainnya (termasuk dr. Asya dan dokter resmi)
     final sip = (data['sip'] as String? ?? '').trim();
     final role = (data['role'] as String? ?? '').trim().toLowerCase();
-    if ((role == 'doctor' || role == 'dokter') && sip.isNotEmpty) {
+    final spesialis = (data['spesialis'] as String? ?? '').trim();
+    if (role == 'doctor' ||
+        role == 'dokter' ||
+        sip.isNotEmpty ||
+        (spesialis.isNotEmpty && rawName.isNotEmpty) ||
+        nama.startsWith('dr.') ||
+        nama.startsWith('dr ')) {
       return true;
     }
 
@@ -94,9 +104,16 @@ class DoctorService {
     return isTargetActiveDoctor(data, id);
   }
 
-  /// Bersihkan data dokter dummy dan akun dokter lama dari Cache Lokal dan Firestore,
-  /// hanya menyisakan akun dokter utama aktif (dr.Kavalera Valent, S.T.,...).
-  Future<void> cleanupDummyDoctors() async {
+  /// Bersihkan data dokter dummy dan akun placeholder lama dari Cache Lokal dan Firestore.
+  Future<void> cleanupDummyDoctors() {
+    if (_cleanupInFlight != null) return _cleanupInFlight!;
+    _cleanupInFlight = _runCleanupDummyDoctors().whenComplete(() {
+      _cleanupInFlight = null;
+    });
+    return _cleanupInFlight!;
+  }
+
+  Future<void> _runCleanupDummyDoctors() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final List<String> list = prefs.getStringList(_prefKeyDoctors) ?? [];
@@ -108,11 +125,12 @@ class DoctorService {
           final decoded = jsonDecode(item) as Map<String, dynamic>;
           final id = (decoded['id'] ?? decoded['uid'] ?? '').toString();
           if (isRealDoctorAccount(decoded, id)) {
-            final key = (decoded['id'] ??
-                    decoded['uid'] ??
-                    decoded['email'] ??
-                    decoded['nama'])
-                .toString();
+            final key =
+                (decoded['id'] ??
+                        decoded['uid'] ??
+                        decoded['email'] ??
+                        decoded['nama'])
+                    .toString();
             if (!seenKeys.contains(key)) {
               seenKeys.add(key);
               cleanList.add(decoded);
@@ -124,42 +142,34 @@ class DoctorService {
       final encoded = cleanList.map((e) => jsonEncode(e)).toList();
       await prefs.setStringList(_prefKeyDoctors, encoded);
 
-      // Bersihkan dari Firestore (koleksi users dan doctors)
-      try {
-        final usersSnap = await _firestore.collection('users').get();
-        for (final doc in usersSnap.docs) {
-          final data = doc.data();
-          if (isDoctorDocument(data) ||
-              doc.id.startsWith('dr_valent_') ||
-              doc.id.startsWith('dummy_')) {
-            if (!isTargetActiveDoctor(data, doc.id)) {
-              try {
-                await doc.reference.delete();
-                debugPrint(
-                    '[DoctorService] Berhasil menghapus user dokter lama: ${doc.id} (${data['nama']})');
-              } catch (e) {
-                debugPrint(
-                    '[DoctorService] Info delete user doc ${doc.id}: $e');
-              }
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('[DoctorService] Info cleanup users Firestore: $e');
+      bool isExplicitDummy(Map<String, dynamic> data, String docId) {
+        final cleanId = docId.trim().toLowerCase();
+        final nama =
+            (data['nama'] as String? ?? data['name'] as String? ?? '')
+                .trim()
+                .toLowerCase();
+        return cleanId.startsWith('dr_valent_') ||
+            cleanId.startsWith('dummy_') ||
+            cleanId.contains('dummy') ||
+            nama == 'dr. dokter heartcare';
       }
 
+      // Bersihkan hanya dokumen dummy eksplisit di Firestore dengan batas waktu aman
       try {
-        final doctorsSnap = await _firestore.collection('doctors').get();
+        final doctorsSnap = await _firestore
+            .collection('doctors')
+            .get()
+            .timeout(const Duration(seconds: 5));
         for (final doc in doctorsSnap.docs) {
           final data = doc.data();
-          if (!isTargetActiveDoctor(data, doc.id)) {
+          if (isExplicitDummy(data, doc.id)) {
             try {
-              await doc.reference.delete();
+              await doc.reference.delete().timeout(const Duration(seconds: 3));
               debugPrint(
-                  '[DoctorService] Berhasil menghapus doctor doc lama: ${doc.id} (${data['nama']})');
+                '[DoctorService] Berhasil menghapus doctor dummy: ${doc.id} (${data['nama']})',
+              );
             } catch (e) {
-              debugPrint(
-                  '[DoctorService] Info delete doctor doc ${doc.id}: $e');
+              debugPrint('[DoctorService] Info delete doctor doc ${doc.id}: $e');
             }
           }
         }
@@ -180,7 +190,8 @@ class DoctorService {
     if (nama.isEmpty) {
       nama = (data['name'] as String? ?? 'dr. Dokter').trim();
     }
-    if (!nama.toLowerCase().startsWith('dr.') && !nama.toLowerCase().startsWith('dr ')) {
+    if (!nama.toLowerCase().startsWith('dr.') &&
+        !nama.toLowerCase().startsWith('dr ')) {
       nama = 'dr. $nama';
     }
 
@@ -202,7 +213,8 @@ class DoctorService {
 
     String sip = (data['sip'] as String? ?? '').trim();
     if (sip.isEmpty) {
-      sip = 'SIP-${id.length > 4 ? id.substring(0, 4).toUpperCase() : "2026"}/2026';
+      sip =
+          'SIP-${id.length > 4 ? id.substring(0, 4).toUpperCase() : "2026"}/2026';
     }
 
     String lokasi = (data['lokasi'] as String? ?? '').trim();
@@ -214,19 +226,20 @@ class DoctorService {
 
     String tentang = (data['tentang'] as String? ?? '').trim();
     if (tentang.isEmpty) {
-      tentang =
-          'Dokter spesialis jantung dan kardiovaskular bersertifikasi yang berdedikasi melayani konsultasi kesehatan jantung pasien secara komprehensif.';
+      tentang = 'Dokter spesialis jantung dan kardiovaskular bersertifikasi yang berdedikasi melayani konsultasi kesehatan jantung pasien secara komprehensif.';
     }
 
     final bool isOnline = data['isOnline'] as bool? ?? true;
     final String email = (data['email'] as String? ?? '').trim();
-    final String telepon = ((data['telepon'] ??
-            data['noWa'] ??
-            data['whatsapp'] ??
-            data['noTelepon'] ??
-            data['phone']) as String? ??
-            '')
-        .trim();
+    final String telepon =
+        ((data['telepon'] ??
+                        data['noWa'] ??
+                        data['whatsapp'] ??
+                        data['noTelepon'] ??
+                        data['phone'])
+                    as String? ??
+                '')
+            .trim();
 
     return {
       'id': id,
@@ -426,11 +439,7 @@ class DoctorService {
       // Update cache
       final cachedDoc = normalizeDoctorData(
         id: uid,
-        data: {
-          ...payload,
-          'uid': uid,
-          'email': currentUser?.email ?? '',
-        },
+        data: {...payload, 'uid': uid, 'email': currentUser?.email ?? ''},
       );
       await cacheDoctor(cachedDoc);
 
@@ -527,11 +536,14 @@ class DoctorService {
       } catch (_) {}
 
       final Map<String, dynamic> existingData =
-          (existingDoc != null && existingDoc.exists && existingDoc.data() != null)
-              ? existingDoc.data()!
-              : {};
+          (existingDoc != null &&
+              existingDoc.exists &&
+              existingDoc.data() != null)
+          ? existingDoc.data()!
+          : {};
 
-      String doctorName = displayName ?? existingData['nama'] ?? 'dr. Dokter HeartCare';
+      String doctorName =
+          displayName ?? existingData['nama'] ?? 'dr. Dokter HeartCare';
       if (!doctorName.toLowerCase().startsWith('dr.') &&
           !doctorName.toLowerCase().startsWith('dr ')) {
         doctorName = 'dr. $doctorName';
@@ -640,20 +652,14 @@ class DoctorService {
     }
 
     // 4. File lokal di perangkat (jika bukan Web)
-    if (!kIsWeb) {
-      try {
-        final file = File(trimmed);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            width: width,
-            height: height,
-            fit: fit,
-            errorBuilder: (context, error, stackTrace) => buildPlaceholder(),
-          );
-        }
-      } catch (_) {}
-    }
+    final fileWidget = buildPlatformFileImageWidget(
+      trimmed,
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: (context, error, stackTrace) => buildPlaceholder(),
+    );
+    if (fileWidget != null) return fileWidget;
 
     return buildPlaceholder();
   }
