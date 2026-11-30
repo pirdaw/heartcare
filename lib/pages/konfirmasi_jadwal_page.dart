@@ -4,9 +4,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/booking_service.dart';
-
 import '../services/user_profile_service.dart';
 import '../services/profile_service.dart';
+import 'package:heartcare/services/reminder_notification_service.dart';
 import 'home_page.dart';
 import 'konsultasi_dokter_page.dart';
 import 'video_call_page.dart';
@@ -112,6 +112,18 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
       endMinutes: sEnd,
       durationMinutes: widget.durationMinutes,
       timeSlot: widget.selectedTime,
+    );
+
+    // Otomatis aktifkan notifikasi reminder ala Gojek
+    ReminderNotificationService.instance.scheduleConsultationReminder(
+      doctorName: widget.doctorName,
+      doctorSpecialty: widget.doctorSpecialty,
+      doctorPhoto: widget.doctorPhoto,
+      doctorId: widget.doctorId,
+      timeSlot: widget.selectedTime,
+      dateDisplay: widget.selectedDate,
+      timingLabel: 'Pengingat Jadwal Terdaftar',
+      notifyImmediately: true,
     );
 
     _isBookingRecorded = true;

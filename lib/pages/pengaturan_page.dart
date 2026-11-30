@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'pengaturan_reminder_page.dart';
 import '../services/theme_service.dart';
 import '../services/auth_service.dart';
 import '../services/language_service.dart';
@@ -933,12 +934,12 @@ class _PengaturanPageState extends State<PengaturanPage> {
                         const SizedBox(height: 22),
 
                         // ==========================================================
-                        // SECTION 2: NOTIFIKASI POP-UP LAYAR HP
+                        // SECTION 2: PENGINGAT & NOTIFIKASI POP-UP LAYAR HP
                         // ==========================================================
                         Row(
                           children: [
                             Text(
-                              tr("Notifikasi Pop-up Layar", "Screen Pop-up Notifications"),
+                              tr("Pengingat & Notifikasi Layar", "Reminders & Screen Notifications"),
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
@@ -965,6 +966,23 @@ class _PengaturanPageState extends State<PengaturanPage> {
                           ],
                         ),
                         const SizedBox(height: 12),
+
+                        // CARD PENGINGAT KESEHATAN OTOMATIS (SISKA)
+                        _pengaturanCard(
+                          icon: Icons.schedule_send_rounded,
+                          title: tr("Pengingat Kesehatan Otomatis", "Auto Health Reminders"),
+                          subtitle: tr("Jadwal rutin minum air, olahraga, dan kiat jantung",
+                              "Scheduled routines for hydration, workout & heart tips"),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const PengaturanReminderPage(),
+                              ),
+                            );
+                          },
+                          isDark: isDark,
+                        ),
 
                         // CARD UJI COBA NOTIFIKASI POP-UP
                         _pengaturanCard(

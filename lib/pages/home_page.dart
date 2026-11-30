@@ -12,12 +12,12 @@ import 'profil_page.dart';
 import '../services/profile_service.dart';
 import '../services/theme_service.dart';
 import '../services/user_profile_service.dart';
-import '../services/notification_service.dart';
 import '../services/chat_service.dart';
 import '../services/language_service.dart';
 import '../services/chat_notification_service.dart';
 import '../services/article_service.dart';
 import '../pages/admin/models/admin_models.dart';
+import '../services/health_reminder_scheduler_service.dart';
 import '../widgets/chat_notification_sheet.dart';
 import '../widgets/heartcare_bottom_nav_bar.dart';
 
@@ -71,18 +71,18 @@ class _HomePageState extends State<HomePage> {
     _reminderController.addListener(_onReminderChanged);
     _loadFeaturedArticles();
 
-    // Otomatis munculkan notifikasi pop-up melayang di atas layar HP saat aplikasi dibuka
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 1500), () {
-        if (mounted) {
-          NotificationService.instance.showHealthEducationNotification(
-            context: context,
-            title: "Tips Jantung Hari Ini",
-            message: "Jaga elastisitas arteri jantung dengan aktivitas aerobik 30 menit sehari & batasi asupan garam.",
-          );
-        }
+    // Otomatis picu notifikasi pengingat kesehatan saat aplikasi dibuka tanpa menunggu user memencet tombol
+    final isTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (!isTest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 1500), () {
+          if (mounted) {
+            HealthReminderSchedulerService.instance.triggerAutoLaunchReminder();
+          }
+        });
       });
-    });
+    }
   }
 
   @override

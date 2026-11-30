@@ -5,6 +5,8 @@ import 'package:heartcare/services/language_service.dart';
 import '../services/alarm_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/heartcare_bottom_nav_bar.dart';
+import '../services/reminder_notification_service.dart';
+import 'pengaturan_reminder_page.dart';
 
 // MODEL DATA OBAT & PENGINGAT
 class MedicineReminder {
@@ -184,15 +186,15 @@ class HealthReminderController extends ChangeNotifier {
           if (cleanTime == currentFormattedTime ||
               cleanTime == currentFormattedColon.replaceAll(':', '.')) {
             _lastTriggeredMinute = currentFormattedTime;
-            // Pemicu notifikasi pop-up melayang di atas layar HP (Heads-Up Banner)
-            try {
-              NotificationService.instance.showMedicineReminderNotification(
-                medicineName: med.name,
-                dosage: '${med.amount} ${med.unit}',
-                instruction: med.schedule,
-                time: timeStr,
-              );
-            } catch (_) {}
+
+            // Trigger notifikasi reminder ala Gojek (in-app banner di semua halaman + status bar HP)
+            ReminderNotificationService.instance.triggerMedicineReminder(
+              medicineName: med.name,
+              dosage: '${med.amount} ${med.unit}',
+              scheduleInfo: med.schedule,
+              time: timeStr.contains('WIB') ? timeStr : '$timeStr WIB',
+              note: med.note,
+            );
             if (onReminderTriggered != null) {
               onReminderTriggered!(med, timeStr);
             }
@@ -626,6 +628,24 @@ class _PengingatKesehatanPageState extends State<PengingatKesehatanPage> {
               ],
             ),
           ),
+          // Shortcut Pengaturan Reminder Otomatis
+          IconButton(
+            icon: Icon(
+              Icons.tune_rounded,
+              color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+              size: 22,
+            ),
+            tooltip: 'Pengaturan Reminder Otomatis',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const PengaturanReminderPage(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 4),
           // Shortcut Tambah Obat Cepat
           InkWell(
             onTap: _navigateToTambahObat,
