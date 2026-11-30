@@ -7,8 +7,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:permission_handler/permission_handler.dart';
 
 import 'firebase_options.dart';
-import 'pages/welcome_page.dart';
+import 'widgets/auth_gate.dart';
 import 'services/auth_service.dart';
+import 'services/session_service.dart';
 import 'services/theme_service.dart';
 import 'services/notification_service.dart';
 import 'services/chat_service.dart';
@@ -30,10 +31,14 @@ Future<void> main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // Pastikan sesi sebelumnya ditutup agar pengguna wajib login/daftar saat membuka aplikasi
-  try {
-    await AuthService.instance.signOut();
-  } catch (_) {}
+  await SessionService.init();
+
+  // Hanya tutup sesi saat startup jika pengguna menonaktifkan "Simpan Sesi Login"
+  if (!SessionService.isSaveSessionEnabled) {
+    try {
+      await AuthService.instance.signOut();
+    } catch (_) {}
+  }
 
   await LanguageService.init();
 
@@ -141,7 +146,7 @@ class _HeartCareAppState extends State<HeartCareApp> {
                 ),
                 useMaterial3: true,
               ),
-              home: const WelcomePage(),
+              home: const AuthGate(),
             );
           },
         );

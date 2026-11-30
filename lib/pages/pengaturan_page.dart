@@ -3,6 +3,7 @@ import '../services/theme_service.dart';
 import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../services/notification_service.dart';
+import '../services/session_service.dart';
 import '../widgets/heartcare_bottom_nav_bar.dart';
 
 class PengaturanPage extends StatefulWidget {
@@ -872,6 +873,61 @@ class _PengaturanPageState extends State<PengaturanPage> {
                           subtitle: tr("Perbarui kata sandi akun Anda", "Update your account password"),
                           onTap: _showChangePasswordDialog,
                           isDark: isDark,
+                        ),
+
+                        // CARD SIMPAN SESI LOGIN (SAVE SESSION)
+                        ValueListenableBuilder<bool>(
+                          valueListenable: SessionService.saveSessionNotifier,
+                          builder: (context, saveSession, _) {
+                            Future<void> toggleSaveSession(bool val) async {
+                              await SessionService.setSaveSession(val);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    val
+                                        ? tr(
+                                            "Sesi login disimpan (tetap masuk saat aplikasi ditutup)",
+                                            "Login session saved (stay signed in on app close)",
+                                          )
+                                        : tr(
+                                            "Sesi akan keluar otomatis saat aplikasi ditutup penuh",
+                                            "Session will sign out when app is fully closed",
+                                          ),
+                                  ),
+                                  duration: const Duration(seconds: 2),
+                                  backgroundColor: const Color(0xFF0284C7),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+
+                            return _pengaturanCard(
+                              icon: Icons.verified_user_rounded,
+                              title: tr(
+                                "Simpan Sesi Login (Save Session)",
+                                "Save Login Session",
+                              ),
+                              subtitle: saveSession
+                                  ? tr(
+                                      "Tetap login meski aplikasi di-Force Close / Swipe Away",
+                                      "Stay signed in after Force Close / Swipe Away",
+                                    )
+                                  : tr(
+                                      "Wajib login ulang saat membuka aplikasi lagi",
+                                      "Require sign in again when reopening app",
+                                    ),
+                              onTap: () => toggleSaveSession(!saveSession),
+                              trailing: Switch.adaptive(
+                                value: saveSession,
+                                activeTrackColor: const Color(0xFF0284C7),
+                                activeThumbColor: Colors.white,
+                                onChanged: toggleSaveSession,
+                              ),
+                              isDark: isDark,
+                            );
+                          },
                         ),
 
                         const SizedBox(height: 22),
