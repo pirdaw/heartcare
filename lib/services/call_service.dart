@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import 'chat_service.dart';
 import 'notification_service.dart';
 import 'video_call_audio.dart';
@@ -29,10 +31,14 @@ class CallService extends ChangeNotifier {
 
   void setActiveRole(String role) {
     final clean = role.toLowerCase().trim();
-    if (clean.isNotEmpty) {
-      _activeRole = clean;
-      debugPrint('[CallService] Active Role disetel ke: $_activeRole (Session: $instanceSessionId)');
+    _activeRole = clean;
+    if (clean.isEmpty) {
+      _callSubscription?.cancel();
+      _callSubscription = null;
     }
+    debugPrint(
+      '[CallService] Active Role disetel ke: $_activeRole (Session: $instanceSessionId)',
+    );
   }
 
   /// Aktifkan pemantau panggilan masuk secara global di seluruh aplikasi
@@ -73,7 +79,8 @@ class CallService extends ChangeNotifier {
 
       final callId = doc.id;
       final senderSessionId = data['callerSessionId'] as String? ?? '';
-      final receiverRole = (data['receiverRole'] as String? ?? '').toLowerCase();
+      final receiverRole = (data['receiverRole'] as String? ?? '')
+          .toLowerCase();
       final status = data['status'] as String? ?? '';
       final createdAt = data['createdAt'] as int? ?? nowMs;
 
@@ -99,7 +106,8 @@ class CallService extends ChangeNotifier {
     final status = data['status'] as String? ?? '';
     final senderSessionId = data['callerSessionId'] as String? ?? '';
     final receiverRole = (data['receiverRole'] as String? ?? '').toLowerCase();
-    final createdAt = data['createdAt'] as int? ?? DateTime.now().millisecondsSinceEpoch;
+    final createdAt =
+        data['createdAt'] as int? ?? DateTime.now().millisecondsSinceEpoch;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
 
     // Abaikan jika panggilan dari sesi ini sendiri
@@ -116,7 +124,8 @@ class CallService extends ChangeNotifier {
 
     if (status == 'calling' && !_isShowingIncomingCall) {
       _showIncomingCallUi(callId, data);
-    } else if ((status == 'ended' || status == 'rejected') && _isShowingIncomingCall) {
+    } else if ((status == 'ended' || status == 'rejected') &&
+        _isShowingIncomingCall) {
       VideoCallAudioService.instance.stopWhatsAppIncomingRingtone();
       _isShowingIncomingCall = false;
     }
@@ -130,14 +139,18 @@ class CallService extends ChangeNotifier {
 
     // Picu notifikasi sistem Android pop-up / heads-up agar bergetar & muncul di HP meskipun aplikasi di-background
     NotificationService.triggerSystemNotification(
-      title: isCallerDoctor ? '📞 Panggilan Video dari Dokter' : '📞 Panggilan Video Masuk Pasien',
+      title: isCallerDoctor
+          ? '📞 Panggilan Video dari Dokter'
+          : '📞 Panggilan Video Masuk Pasien',
       message: '$callerName memanggil Anda untuk telekonsultasi jantung...',
       isCall: true,
     );
 
     final context = _getValidContext();
     if (context == null) {
-      debugPrint('[CallService] Context navigator belum siap untuk menampilkan incoming call sheet, notifikasi sistem telah ditembakkan.');
+      debugPrint(
+        '[CallService] Context navigator belum siap untuk menampilkan incoming call sheet, notifikasi sistem telah ditembakkan.',
+      );
       return;
     }
 
@@ -175,12 +188,15 @@ class CallService extends ChangeNotifier {
                   doctorId: data['doctorId'] as String?,
                   doctorName: isCallerDoctor
                       ? callerName
-                      : (data['doctorName'] as String? ?? 'dr. Nurlitta Dwi, Sp.JP'),
-                  doctorPhoto: (isCallerDoctor
+                      : (data['doctorName'] as String? ??
+                            'dr. Nurlitta Dwi, Sp.JP'),
+                  doctorPhoto:
+                      (isCallerDoctor
                           ? callerPhoto
                           : (data['doctorPhoto'] as String?)) ??
                       'assets/images/dokter_nurlitta.jpg',
-                  doctorSpecialty: data['doctorSpecialty'] as String? ??
+                  doctorSpecialty:
+                      data['doctorSpecialty'] as String? ??
                       'Spesialis Jantung & Pembuluh Darah',
                   patientId: data['patientId'] as String?,
                   patientName: !isCallerDoctor
@@ -220,19 +236,24 @@ class CallService extends ChangeNotifier {
     String? patientPhoto,
     String? chatId,
   }) async {
-    final callId = 'call_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(9999)}';
+    final callId =
+        'call_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(9999)}';
     _currentCallId = callId;
 
     // Pastikan ID pasien, dokter, dan chatId selalu terdefinisi
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final resolvedPatientId = (patientId != null && patientId.isNotEmpty)
         ? patientId
-        : (currentUid.isNotEmpty ? currentUid : 'patient_${callerName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}');
+        : (currentUid.isNotEmpty
+              ? currentUid
+              : 'patient_${callerName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}');
     final resolvedDoctorId = (doctorId != null && doctorId.isNotEmpty)
         ? doctorId
         : (doctorName != null && doctorName.isNotEmpty
-            ? doctorName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()
-            : 'doctor_default');
+              ? doctorName
+                    .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')
+                    .toLowerCase()
+              : 'doctor_default');
     final resolvedChatId = (chatId != null && chatId.isNotEmpty)
         ? chatId
         : ChatService.instance.computeChatId(
@@ -282,7 +303,8 @@ class CallService extends ChangeNotifier {
             'chatId': resolvedChatId,
             'doctorId': resolvedDoctorId,
             'doctorName': doctorName ?? 'dr. Dokter HeartCare',
-            if (doctorPhoto != null && doctorPhoto.isNotEmpty) 'doctorPhoto': doctorPhoto,
+            if (doctorPhoto != null && doctorPhoto.isNotEmpty)
+              'doctorPhoto': doctorPhoto,
             if (doctorSpecialty != null && doctorSpecialty.isNotEmpty)
               'doctorSpecialty': doctorSpecialty,
             'patientId': resolvedPatientId,
@@ -298,7 +320,9 @@ class CallService extends ChangeNotifier {
             'updatedAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true))
           .timeout(const Duration(seconds: 3));
-      debugPrint('[CallService] Sukses simpan callSession ke chats/$resolvedChatId');
+      debugPrint(
+        '[CallService] Sukses simpan callSession ke chats/$resolvedChatId',
+      );
     } catch (e) {
       debugPrint('[CallService] Notice simpan chats (non-fatal): $e');
     }
@@ -311,19 +335,23 @@ class CallService extends ChangeNotifier {
     final targetChatId = chatId ?? _callIdToChatId[callId];
 
     try {
-      await FirebaseFirestore.instance.collection('video_calls').doc(callId).update({
-        'status': 'connected',
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
-      });
+      await FirebaseFirestore.instance
+          .collection('video_calls')
+          .doc(callId)
+          .update({
+            'status': 'connected',
+            'updatedAt': DateTime.now().millisecondsSinceEpoch,
+          });
     } catch (e) {
       debugPrint('[CallService] Notice acceptCall video_calls: $e');
     }
 
     if (targetChatId != null && targetChatId.isNotEmpty) {
       try {
-        await FirebaseFirestore.instance.collection('chats').doc(targetChatId).update({
-          'callSession.status': 'connected',
-        });
+        await FirebaseFirestore.instance
+            .collection('chats')
+            .doc(targetChatId)
+            .update({'callSession.status': 'connected'});
       } catch (_) {}
     }
   }
@@ -338,17 +366,21 @@ class CallService extends ChangeNotifier {
     final targetChatId = chatId ?? _callIdToChatId[callId];
 
     try {
-      await FirebaseFirestore.instance.collection('video_calls').doc(callId).update({
-        'status': 'rejected',
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
-      });
+      await FirebaseFirestore.instance
+          .collection('video_calls')
+          .doc(callId)
+          .update({
+            'status': 'rejected',
+            'updatedAt': DateTime.now().millisecondsSinceEpoch,
+          });
     } catch (_) {}
 
     if (targetChatId != null && targetChatId.isNotEmpty) {
       try {
-        await FirebaseFirestore.instance.collection('chats').doc(targetChatId).update({
-          'callSession.status': 'rejected',
-        });
+        await FirebaseFirestore.instance
+            .collection('chats')
+            .doc(targetChatId)
+            .update({'callSession.status': 'rejected'});
       } catch (_) {}
     }
   }
@@ -363,17 +395,21 @@ class CallService extends ChangeNotifier {
     final targetChatId = chatId ?? _callIdToChatId[callId];
 
     try {
-      await FirebaseFirestore.instance.collection('video_calls').doc(callId).update({
-        'status': 'ended',
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
-      });
+      await FirebaseFirestore.instance
+          .collection('video_calls')
+          .doc(callId)
+          .update({
+            'status': 'ended',
+            'updatedAt': DateTime.now().millisecondsSinceEpoch,
+          });
     } catch (_) {}
 
     if (targetChatId != null && targetChatId.isNotEmpty) {
       try {
-        await FirebaseFirestore.instance.collection('chats').doc(targetChatId).update({
-          'callSession.status': 'ended',
-        });
+        await FirebaseFirestore.instance
+            .collection('chats')
+            .doc(targetChatId)
+            .update({'callSession.status': 'ended'});
       } catch (_) {}
     }
   }
@@ -403,7 +439,8 @@ class _WhatsAppIncomingCallSheet extends StatefulWidget {
   });
 
   @override
-  State<_WhatsAppIncomingCallSheet> createState() => _WhatsAppIncomingCallSheetState();
+  State<_WhatsAppIncomingCallSheet> createState() =>
+      _WhatsAppIncomingCallSheetState();
 }
 
 class _WhatsAppIncomingCallSheetState extends State<_WhatsAppIncomingCallSheet>
@@ -439,7 +476,10 @@ class _WhatsAppIncomingCallSheetState extends State<_WhatsAppIncomingCallSheet>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
@@ -447,7 +487,11 @@ class _WhatsAppIncomingCallSheetState extends State<_WhatsAppIncomingCallSheet>
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.videocam_rounded, color: Colors.white, size: 18),
+                        Icon(
+                          Icons.videocam_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
                         SizedBox(width: 8),
                         Text(
                           "Panggilan Video Masuk • HeartCare",
@@ -514,10 +558,14 @@ class _WhatsAppIncomingCallSheetState extends State<_WhatsAppIncomingCallSheet>
                         height: 140,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFF25D366), width: 3.5),
+                          border: Border.all(
+                            color: const Color(0xFF25D366),
+                            width: 3.5,
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF25D366).withValues(alpha: 0.4),
+                              color: const Color(0xFF25D366)
+                                  .withValues(alpha: 0.4),
                               blurRadius: 20,
                               spreadRadius: 2,
                             ),

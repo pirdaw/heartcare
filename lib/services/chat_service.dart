@@ -280,13 +280,15 @@ class ChatService {
 
   void setActiveRole(String role) {
     final clean = role.toLowerCase().trim();
-    if (clean.isNotEmpty) {
-      _activeRole = clean;
-      CallService.instance.setActiveRole(clean);
-      debugPrint(
-        '[ChatService] Active portal role disetel ke: $_activeRole (Session: $instanceSessionId)',
-      );
+    _activeRole = clean;
+    CallService.instance.setActiveRole(clean);
+    if (clean.isEmpty) {
+      _incomingChatSub?.cancel();
+      _incomingChatSub = null;
     }
+    debugPrint(
+      '[ChatService] Active portal role disetel ke: $_activeRole (Session: $instanceSessionId)',
+    );
   }
 
   StreamSubscription? _incomingChatSub;
@@ -994,16 +996,21 @@ class ChatService {
         roomPayload['doctorPhoto'] = existingRoom.doctorPhoto;
         roomPayload['doctorSpecialty'] = existingRoom.doctorSpecialty;
       } else {
-        if (patientId != null && patientId.isNotEmpty)
+        if (patientId != null && patientId.isNotEmpty) {
           roomPayload['patientId'] = patientId;
-        if (patientName != null && patientName.isNotEmpty)
+        }
+        if (patientName != null && patientName.isNotEmpty) {
           roomPayload['patientName'] = patientName;
-        if (resolvedPhoto.isNotEmpty)
+        }
+        if (resolvedPhoto.isNotEmpty) {
           roomPayload['patientPhoto'] = resolvedPhoto;
-        if (doctorId != null && doctorId.isNotEmpty)
+        }
+        if (doctorId != null && doctorId.isNotEmpty) {
           roomPayload['doctorId'] = doctorId;
-        if (doctorName != null && doctorName.isNotEmpty)
+        }
+        if (doctorName != null && doctorName.isNotEmpty) {
           roomPayload['doctorName'] = doctorName;
+        }
       }
 
       await _firestore

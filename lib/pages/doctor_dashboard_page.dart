@@ -9,7 +9,6 @@ import '../services/chat_service.dart';
 import '../services/profile_service.dart';
 import '../services/theme_service.dart';
 import '../services/doctor_service.dart';
-import '../services/notification_service.dart';
 import '../services/call_service.dart';
 import 'konsultasi_dokter_page.dart';
 import 'video_call_page.dart';
@@ -112,43 +111,137 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   }
 
   void _showLogoutDialog() {
+    final isDark = ThemeService.isDarkMode;
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Keluar dari Akun Dokter'),
-        content: const Text(
-          'Apakah Anda yakin ingin keluar dari akun portal dokter?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: Color(0xFF64748B)),
+      builder: (dialogContext) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 36),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // ICON LOGOUT MERAH BULAT
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? const Color(0xFF451A1A)
+                        : const Color(0xFFFEE2E2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.logout_rounded,
+                    size: 30,
+                    color: Color(0xFFEF4444),
+                  ),
+                ),
+                const SizedBox(height: 18),
+
+                // JUDUL
+                Text(
+                  'Konfirmasi Log Out',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // SUBTITLE
+                Text(
+                  'Apakah Anda yakin ingin keluar\ndari akun?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                // DUA TOMBOL: BATAL & KELUAR
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFCBD5E1),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          child: Text(
+                            'Batal',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SizedBox(
+                        height: 40,
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            await AuthService.instance.signOut();
+                            if (!mounted) return;
+                            Navigator.pushAndRemoveUntil(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const WelcomePage(),
+                              ),
+                              (route) => false,
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFEF4444),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                          ),
+                          child: const Text(
+                            'Keluar',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              await AuthService.instance.signOut();
-              if (!context.mounted) return;
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => const WelcomePage()),
-                (route) => false,
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text('Keluar'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -1239,33 +1332,6 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                               ),
                             ),
 
-                            const SizedBox(height: 14),
-
-                            // STATISTIK KILAT
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _statCard(
-                                    isDark: isDark,
-                                    icon: Icons.forum_rounded,
-                                    color: const Color(0xFF0284C7),
-                                    label: 'Pesan Masuk',
-                                    value: 'Real-Time',
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: _statCard(
-                                    isDark: isDark,
-                                    icon: Icons.verified_user_rounded,
-                                    color: const Color(0xFF10B981),
-                                    label: 'Keamanan',
-                                    value: 'Firebase Auth',
-                                  ),
-                                ),
-                              ],
-                            ),
-
                             const SizedBox(height: 20),
 
                             // JUDUL DAFTAR CHAT PASIEN
@@ -1280,97 +1346,16 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  "Konsultasi Pasien",
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                ),
-                                const Spacer(),
-                                // TOMBOL TES NOTIFIKASI POP-UP PESAN PASIEN
-                                InkWell(
-                                  onTap: () {
-                                    NotificationService.instance
-                                        .showPatientChatNotification(
-                                          context: context,
-                                          patientName: "Valentino (Pasien)",
-                                          message: "Dok, tekanan darah saya pagi ini 128/82 mmHg, apakah aman?",
-                                          patientPhoto:
-                                              "assets/images/profile_woman.png",
-                                          doctorName: doctorName,
-                                          doctorPhoto: doctorPhoto,
-                                        );
-                                  },
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
+                                Expanded(
+                                  child: Text(
+                                    "Konsultasi Pasien",
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF0284C7)
-                                          .withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: const Color(0xFF0284C7)
-                                            .withValues(alpha: 0.35),
-                                        width: 1,
-                                      ),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.notifications_active_rounded,
-                                          size: 11,
-                                          color: Color(0xFF0284C7),
-                                        ),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          "Tes Pop-up Chat",
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFF0284C7),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF10B981)
-                                        .withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.circle,
-                                        size: 7,
-                                        color: Color(0xFF10B981),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        "Live",
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF10B981),
-                                        ),
-                                      ),
-                                    ],
                                   ),
                                 ),
                               ],
@@ -1812,78 +1797,6 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                 fontWeight: FontWeight.bold,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statCard({
-    required bool isDark,
-    required IconData icon,
-    required Color color,
-    required String label,
-    required String value,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark
-              ? const Color(0xFF334155)
-              : const Color(0xFFBAE6FD).withValues(alpha: 0.6),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0284C7).withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(7.5),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, color: color, size: 19),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: isDark
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF64748B),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                ),
-              ],
             ),
           ),
         ],

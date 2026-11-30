@@ -1,0 +1,432 @@
+import 'package:flutter/material.dart';
+
+import '../data/admin_mock_repository.dart';
+import '../models/admin_models.dart';
+
+/// Layar 5: Edit Doctor (`EditDoctorPage`)
+/// Formulir pembaruan data profil dan status kredensial dokter spesialis.
+class EditDoctorPage extends StatefulWidget {
+  final AdminDoctorModel doctor;
+
+  const EditDoctorPage({super.key, required this.doctor});
+
+  @override
+  State<EditDoctorPage> createState() => _EditDoctorPageState();
+}
+
+class _EditDoctorPageState extends State<EditDoctorPage> {
+  final _formKey = GlobalKey<FormState>();
+
+  late TextEditingController _namaController;
+  late TextEditingController _emailController;
+  late TextEditingController _sipController;
+  late TextEditingController _sipExpiryController;
+  late TextEditingController _lokasiController;
+  late TextEditingController _teleponController;
+  late TextEditingController _tentangController;
+
+  late String _selectedSpesialis;
+  late bool _verifiedByAdmin;
+  late bool _isActive;
+
+  static const List<String> _spesialisList = [
+    'Spesialis Jantung & Pembuluh Darah (Sp.JP)',
+    'Spesialis Kardiovaskular & Aritmia',
+    'Spesialis Bedah Toraks & Kardiovaskular (Sp.BTKV)',
+    'Spesialis Kardiologi Intervensi',
+    'Spesialis Kardiologi Anak',
+    'Spesialis Jantung Klinis',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _namaController = TextEditingController(text: widget.doctor.nama);
+    _emailController = TextEditingController(text: widget.doctor.email);
+    _sipController = TextEditingController(text: widget.doctor.sip);
+    _sipExpiryController = TextEditingController(text: widget.doctor.sipExpiry);
+    _lokasiController = TextEditingController(text: widget.doctor.lokasi);
+    _teleponController = TextEditingController(text: widget.doctor.telepon);
+    _tentangController = TextEditingController(text: widget.doctor.tentang);
+
+    _selectedSpesialis = _spesialisList.contains(widget.doctor.spesialis)
+        ? widget.doctor.spesialis
+        : _spesialisList.first;
+    _verifiedByAdmin = widget.doctor.verifiedByAdmin;
+    _isActive = widget.doctor.isActive;
+  }
+
+  @override
+  void dispose() {
+    _namaController.dispose();
+    _emailController.dispose();
+    _sipController.dispose();
+    _sipExpiryController.dispose();
+    _lokasiController.dispose();
+    _teleponController.dispose();
+    _tentangController.dispose();
+    super.dispose();
+  }
+
+  void _saveChanges() {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    // TODO: Integrate trusted backend in Stage 3
+    final updated = widget.doctor.copyWith(
+      nama: _namaController.text.trim(),
+      email: _emailController.text.trim(),
+      sip: _sipController.text.trim(),
+      sipExpiry: _sipExpiryController.text.trim(),
+      spesialis: _selectedSpesialis,
+      lokasi: _lokasiController.text.trim(),
+      telepon: _teleponController.text.trim(),
+      tentang: _tentangController.text.trim(),
+      isActive: _isActive,
+      verifiedByAdmin: _verifiedByAdmin,
+      updatedAt: DateTime.now(),
+    );
+
+    AdminMockRepository.instance.updateDoctor(updated);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '[Mock Action] Data ${updated.nama} berhasil diperbarui.',
+        ),
+        backgroundColor: const Color(0xFF10B981),
+      ),
+    );
+
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1E293B),
+        elevation: 0,
+        title: const Text(
+          'Edit Profil Dokter',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saveChanges,
+            child: const Text(
+              'Simpan',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF38BDF8),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20.0),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSectionHeader('Identitas Dokter'),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  controller: _namaController,
+                  label: 'Nama Lengkap & Gelar',
+                  hint: 'dr. Nama Dokter, Sp.JP',
+                  icon: Icons.person_outline_rounded,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Nama wajib diisi';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
+                _buildTextField(
+                  controller: _emailController,
+                  label: 'Email Resmi Dokter',
+                  hint: 'email@heartcare.id',
+                  icon: Icons.email_outlined,
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) {
+                    if (v == null || !v.contains('@')) {
+                      return 'Email tidak valid';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
+                _buildTextField(
+                  controller: _teleponController,
+                  label: 'Nomor Kontak / WhatsApp',
+                  hint: '081234567890',
+                  icon: Icons.phone_outlined,
+                  keyboardType: TextInputType.phone,
+                ),
+
+                const SizedBox(height: 24),
+
+                _buildSectionHeader('Kredensial Medis & Izin Praktik'),
+                const SizedBox(height: 12),
+                _buildDropdownField(
+                  label: 'Spesialisasi Medis',
+                  value: _selectedSpesialis,
+                  items: _spesialisList,
+                  onChanged: (v) => setState(() => _selectedSpesialis = v!),
+                ),
+                const SizedBox(height: 14),
+                _buildTextField(
+                  controller: _sipController,
+                  label: 'Nomor Surat Izin Praktik (SIP)',
+                  hint: 'SIP.440/123/DISKES/2026',
+                  icon: Icons.badge_outlined,
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) {
+                      return 'Nomor SIP wajib diisi';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 14),
+                _buildTextField(
+                  controller: _sipExpiryController,
+                  label: 'Masa Berlaku SIP',
+                  hint: '31 Desember 2028',
+                  icon: Icons.calendar_today_outlined,
+                ),
+                const SizedBox(height: 14),
+                _buildTextField(
+                  controller: _lokasiController,
+                  label: 'Lokasi Fasilitas Kesehatan / RS',
+                  hint: 'RS Jantung Harapan / Klinik HeartCare',
+                  icon: Icons.local_hospital_outlined,
+                ),
+
+                const SizedBox(height: 24),
+
+                _buildSectionHeader('Biografi Medis'),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  controller: _tentangController,
+                  label: 'Tentang Dokter',
+                  hint: 'Riwayat keahlian dan pengalaman...',
+                  icon: Icons.notes_rounded,
+                  maxLines: 3,
+                ),
+
+                const SizedBox(height: 24),
+
+                _buildSectionHeader('Kontrol Status Otorisasi'),
+                const SizedBox(height: 10),
+                Material(
+                  color: const Color(0xFF1E293B),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFF334155)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    child: Column(
+                      children: [
+                        SwitchListTile(
+                          value: _verifiedByAdmin,
+                          onChanged: (val) =>
+                              setState(() => _verifiedByAdmin = val),
+                          title: const Text(
+                            'Verifikasi SIP',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Dokter dengan status belum terverifikasi dicegah menerima konsultasi pasien.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                          activeThumbColor: const Color(0xFF0284C7),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                        const Divider(color: Color(0xFF334155)),
+                        SwitchListTile(
+                          value: _isActive,
+                          onChanged: (val) => setState(() => _isActive = val),
+                          title: const Text(
+                            'Status Akun Aktif',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                          subtitle: const Text(
+                            'Jika dinonaktifkan, akun langsung diblokir ke AccountDisabledPage.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                          activeThumbColor: const Color(0xFF10B981),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 32),
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: _saveChanges,
+                    icon: const Icon(Icons.save_rounded, size: 20),
+                    label: const Text(
+                      'Simpan Perubahan (Mock Action)',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF0284C7),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.bold,
+        color: Colors.white,
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType keyboardType = TextInputType.text,
+    int maxLines = 1,
+    String? Function(String?)? validator,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF94A3B8),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: TextFormField(
+            controller: controller,
+            keyboardType: keyboardType,
+            maxLines: maxLines,
+            style: const TextStyle(fontSize: 14, color: Colors.white),
+            validator: validator,
+            decoration: InputDecoration(
+              hintText: hint,
+              hintStyle: const TextStyle(
+                fontSize: 13,
+                color: Color(0xFF64748B),
+              ),
+              prefixIcon: Icon(icon, color: const Color(0xFF94A3B8), size: 20),
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDropdownField({
+    required String label,
+    required String value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF94A3B8),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              dropdownColor: const Color(0xFF1E293B),
+              icon: const Icon(
+                Icons.arrow_drop_down_rounded,
+                color: Color(0xFF94A3B8),
+              ),
+              style: const TextStyle(fontSize: 13.5, color: Colors.white),
+              items: items.map((item) {
+                return DropdownMenuItem<String>(value: item, child: Text(item));
+              }).toList(),
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
