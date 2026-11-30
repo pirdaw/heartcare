@@ -101,6 +101,18 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
 
     final dKey = widget.dateKey ?? widget.selectedDate;
 
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final userProfile = UserProfileService.instance.currentProfile;
+    final patientName = userProfile.nama.trim().isNotEmpty
+        ? userProfile.nama.trim()
+        : (currentUser?.displayName?.trim().isNotEmpty == true
+            ? currentUser!.displayName!.trim()
+            : 'Pasien HeartCare');
+    final patientPhoto = userProfile.fotoProfil.trim().isNotEmpty
+        ? userProfile.fotoProfil.trim()
+        : (currentUser?.photoURL ?? '');
+    final patientPhone = userProfile.telepon.trim();
+
     BookingService.instance.bookSlot(
       doctorId: widget.doctorId ?? '',
       doctorName: widget.doctorName,
@@ -112,6 +124,11 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
       endMinutes: sEnd,
       durationMinutes: widget.durationMinutes,
       timeSlot: widget.selectedTime,
+      patientId: currentUser?.uid,
+      patientName: patientName,
+      patientPhoto: patientPhoto,
+      patientPhone: patientPhone,
+      status: 'Menunggu Konfirmasi',
     );
 
     // Otomatis aktifkan notifikasi reminder ala Gojek

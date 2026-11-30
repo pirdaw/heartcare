@@ -728,6 +728,8 @@ class DetailDokterPage extends StatelessWidget {
                               ),
                             ),
 
+                            const SizedBox(height: 12),
+
                             // ==================================================
                             // TOMBOL PILIH JADWAL
                             // ==================================================

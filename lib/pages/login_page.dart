@@ -689,59 +689,53 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 24),
 
                     // ==========================================
-                    // DAFTAR AKUN BARU
+                    // DAFTAR AKUN BARU (KHUSUS PORTAL PASIEN)
                     // ==========================================
-                    Center(
-                      child: RichText(
-                        textAlign: TextAlign.center,
-                        text: TextSpan(
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : const Color(0xFF475569),
-                          ),
-                          children: [
-                            TextSpan(
-                              text: _isDoctorMode
-                                  ? 'Belum punya akun dokter? '
-                                  : 'Belum punya akun? ',
+                    if (!_isDoctorMode) ...[
+                      Center(
+                        child: RichText(
+                          textAlign: TextAlign.center,
+                          text: TextSpan(
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF475569),
                             ),
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.middle,
-                              child: GestureDetector(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => SignupPage(
-                                        initialRole: _isDoctorMode
-                                            ? 'doctor'
-                                            : 'patient',
+                            children: [
+                              const TextSpan(text: 'Belum punya akun? '),
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => const SignupPage(
+                                          initialRole: 'patient',
+                                        ),
                                       ),
+                                    );
+                                  },
+                                  child: Text(
+                                    'Daftar di sini',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: isDark
+                                          ? const Color(0xFF38BDF8)
+                                          : const Color(0xFF0284C7),
+                                      fontWeight: FontWeight.bold,
                                     ),
-                                  );
-                                },
-                                child: Text(
-                                  _isDoctorMode
-                                      ? 'Daftar Akun Dokter'
-                                      : 'Daftar di sini',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    color: isDark
-                                        ? const Color(0xFF38BDF8)
-                                        : const Color(0xFF0284C7),
-                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-
-                    const SizedBox(height: 24),
+                      const SizedBox(height: 24),
+                    ] else
+                      const SizedBox(height: 8),
                   ],
                 ),
               ),

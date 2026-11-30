@@ -20,6 +20,9 @@ class AuthService {
   @visibleForTesting
   static Stream<User?>? mockAuthStateStream;
 
+  @visibleForTesting
+  static Future<String?> Function(String email)? mockFindAccountRoleByEmail;
+
   /// Set UID yang token-nya telah di-refresh pada sesi saat ini untuk mencegah
   /// pemanggilan force refresh yang tidak perlu pada setiap rebuild widget.
   static final Set<String> _refreshedSessionUids = <String>{};
@@ -44,7 +47,104 @@ class AuthService {
   Stream<User?> get authStateChanges =>
       mockAuthStateStream ?? _auth.authStateChanges();
 
-  /// Login dengan email & password.
+  /// Memeriksa apakah [email] sudah terdaftar di koleksi `doctors` atau `users`
+  /// beserta peran akunnya ('doctor', 'admin', atau 'patient').
+  Future<String?> _findExistingAccountRoleByEmail(
+    String email, {
+    bool scanCaseInsensitive = false,
+  }) async {
+    final trimmed = email.trim();
+    final lower = trimmed.toLowerCase();
+    if (lower.isEmpty) return null;
+
+    if (mockFindAccountRoleByEmail != null) {
+      return mockFindAccountRoleByEmail!(lower);
+    }
+
+    final candidates = <String>{trimmed, lower};
+
+    try {
+      for (final candidate in candidates) {
+        final docSnap = await FirebaseFirestore.instance
+            .collection('doctors')
+            .where('email', isEqualTo: candidate)
+            .limit(1)
+            .get();
+        if (docSnap.docs.isNotEmpty) {
+          return 'doctor';
+        }
+      }
+
+      for (final candidate in candidates) {
+        final userSnap = await FirebaseFirestore.instance
+            .collection('users')
+            .where('email', isEqualTo: candidate)
+            .limit(1)
+            .get();
+        if (userSnap.docs.isNotEmpty) {
+          final data = userSnap.docs.first.data();
+          if (DoctorService.isDoctorDocument(data)) {
+            return 'doctor';
+          }
+          final roleStr = (data['role'] as String? ?? '').trim().toLowerCase();
+          if (roleStr == 'admin') return 'admin';
+          return 'patient';
+        }
+      }
+
+      if (scanCaseInsensitive) {
+        final doctorsAll = await FirebaseFirestore.instance
+            .collection('doctors')
+            .get();
+        for (final doc in doctorsAll.docs) {
+          final e = (doc.data()['email'] as String? ?? '').trim().toLowerCase();
+          if (e == lower) return 'doctor';
+        }
+
+        final usersAll = await FirebaseFirestore.instance
+            .collection('users')
+            .get();
+        for (final doc in usersAll.docs) {
+          final data = doc.data();
+          final e = (data['email'] as String? ?? '').trim().toLowerCase();
+          if (e == lower) {
+            if (DoctorService.isDoctorDocument(data)) return 'doctor';
+            final roleStr = (data['role'] as String? ?? '').trim().toLowerCase();
+            if (roleStr == 'admin') return 'admin';
+            return 'patient';
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[AuthService] Gagal memeriksa duplikasi email lintas role: $e');
+    }
+    return null;
+  }
+
+  String _crossRoleRegistrationMessage({
+    required String? existingRole,
+    required String targetRole,
+  }) {
+    final targetIsDoctor = targetRole == 'doctor';
+    if (existingRole == 'doctor') {
+      return targetIsDoctor
+          ? 'Email dokter ini sudah terdaftar. Silakan masuk melalui portal Dokter.'
+          : 'Email ini sudah terdaftar sebagai akun Dokter dan tidak dapat didaftarkan sebagai Pasien.';
+    }
+    if (existingRole == 'patient') {
+      return targetIsDoctor
+          ? 'Email ini sudah terdaftar sebagai akun Pasien dan tidak dapat didaftarkan sebagai Dokter.'
+          : 'Email ini sudah terdaftar sebagai akun Pasien. Silakan masuk.';
+    }
+    if (existingRole == 'admin') {
+      return 'Email ini sudah terdaftar sebagai akun Admin dan tidak dapat digunakan untuk mendaftar lagi.';
+    }
+    return targetIsDoctor
+        ? 'Email ini sudah terdaftar pada akun lain dan tidak dapat didaftarkan sebagai Dokter.'
+        : 'Email ini sudah terdaftar pada akun lain dan tidak dapat didaftarkan sebagai Pasien.';
+  }
+
+  /// Login dengan email & password (Portal Pasien / Admin).
   /// Return null jika sukses, atau pesan error jika gagal.
   Future<String?> signIn({
     required String email,
@@ -70,15 +170,10 @@ class AuthService {
       final user = _auth.currentUser;
       if (user != null) {
         markNeedsTokenRefresh(user.uid);
-        final displayName = (user.displayName ?? '').toLowerCase();
-        if (trimmedEmail.toLowerCase().contains('dokter') ||
-            displayName.startsWith('dr.') ||
-            displayName.startsWith('dr ')) {
-          await DoctorService.instance.ensureUserIsDoctor(
-            uid: user.uid,
-            email: user.email ?? trimmedEmail,
-            displayName: user.displayName,
-          );
+        final role = await getUserRoleType();
+        if (role == UserRole.doctor || role == UserRole.disabled) {
+          await signOut();
+          return 'Email ini terdaftar sebagai akun Dokter. Silakan masuk melalui tab Masuk Dokter.';
         }
       }
 
@@ -94,7 +189,7 @@ class AuthService {
     }
   }
 
-  /// Login khusus dokter
+  /// Login khusus dokter (menolak akun Pasien/Admin agar hak akses tidak tercampur)
   Future<String?> signInDoctor({
     required String email,
     required String password,
@@ -119,15 +214,23 @@ class AuthService {
       final user = _auth.currentUser;
       if (user != null) {
         markNeedsTokenRefresh(user.uid);
-        // Auto-heal: Pastikan akun langsung terdaftar sebagai dokter di Firestore & cache
-        await DoctorService.instance.ensureUserIsDoctor(
-          uid: user.uid,
-          email: user.email ?? trimmedEmail,
-          displayName: user.displayName,
-        );
-        debugPrint(
-          '[AuthService] Sukses auto-heal akun dokter untuk ${user.uid}',
-        );
+        final role = await getUserRoleType();
+        if (role == UserRole.patient) {
+          await signOut();
+          return 'Email ini terdaftar sebagai akun Pasien dan tidak dapat masuk melalui portal Dokter.';
+        }
+        if (role == UserRole.admin) {
+          await signOut();
+          return 'Email ini terdaftar sebagai akun Admin. Silakan masuk melalui tab Masuk Pasien.';
+        }
+        if (role == UserRole.disabled) {
+          await signOut();
+          return 'Akun dokter Anda saat ini dinonaktifkan oleh administrator.';
+        }
+        if (role != UserRole.doctor) {
+          await signOut();
+          return 'Akun ini tidak terdaftar sebagai Dokter.';
+        }
       }
 
       return null;
@@ -458,9 +561,18 @@ class AuthService {
       formattedName = 'dr. $formattedName';
     }
 
+    final normalizedEmail = trimmedEmail.toLowerCase();
+    final existingRole = await _findExistingAccountRoleByEmail(normalizedEmail);
+    if (existingRole != null) {
+      return _crossRoleRegistrationMessage(
+        existingRole: existingRole,
+        targetRole: 'doctor',
+      );
+    }
+
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
-        email: trimmedEmail,
+        email: normalizedEmail,
         password: password,
       );
       final user = credential.user;
@@ -470,7 +582,7 @@ class AuthService {
         final docData = {
           'uid': user.uid,
           'nama': formattedName,
-          'email': trimmedEmail,
+          'email': normalizedEmail,
           'telepon': trimmedTelepon,
           'role': 'doctor',
           'spesialis': trimmedSpesialis,
@@ -496,6 +608,16 @@ class AuthService {
       }
       return null;
     } on FirebaseAuthException catch (e) {
+      if (e.code == 'email-already-in-use') {
+        final role = await _findExistingAccountRoleByEmail(
+          normalizedEmail,
+          scanCaseInsensitive: true,
+        );
+        return _crossRoleRegistrationMessage(
+          existingRole: role,
+          targetRole: 'doctor',
+        );
+      }
       return _mapError(e);
     } catch (e) {
       return 'Gagal mendaftar akun dokter: $e';
@@ -513,6 +635,7 @@ class AuthService {
   }) async {
     final trimmedName = name.trim();
     final trimmedEmail = email.trim();
+    final normalizedEmail = trimmedEmail.toLowerCase();
     final trimmedTelepon = telepon.trim();
     final trimmedTanggalLahir = tanggalLahir.trim();
 
@@ -520,19 +643,21 @@ class AuthService {
       return 'Mohon lengkapi semua data wajib.';
     }
 
-    final isDoctorByPattern =
-        role.toLowerCase() == 'doctor' ||
-        role.toLowerCase() == 'dokter' ||
-        trimmedName.toLowerCase().startsWith('dr.') ||
-        trimmedName.toLowerCase().startsWith('dr ') ||
-        trimmedName.toLowerCase().contains('dokter') ||
-        trimmedEmail.toLowerCase().contains('dokter');
+    final isExplicitDoctor =
+        role.toLowerCase() == 'doctor' || role.toLowerCase() == 'dokter';
+    final effectiveRole = isExplicitDoctor ? 'doctor' : 'patient';
 
-    final effectiveRole = isDoctorByPattern ? 'doctor' : role;
+    final existingRole = await _findExistingAccountRoleByEmail(normalizedEmail);
+    if (existingRole != null) {
+      return _crossRoleRegistrationMessage(
+        existingRole: existingRole,
+        targetRole: effectiveRole,
+      );
+    }
 
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
-        email: trimmedEmail,
+        email: normalizedEmail,
         password: password,
       );
       if (trimmedName.isNotEmpty) {
@@ -546,7 +671,7 @@ class AuthService {
               .doc(user.uid)
               .set({
                 'nama': trimmedName,
-                'email': trimmedEmail,
+                'email': normalizedEmail,
                 'telepon': trimmedTelepon,
                 'ttl': trimmedTanggalLahir,
                 'tanggalLahir': trimmedTanggalLahir,
@@ -563,10 +688,10 @@ class AuthService {
                 'updatedAt': FieldValue.serverTimestamp(),
               }, SetOptions(merge: true));
 
-          if (isDoctorByPattern) {
+          if (isExplicitDoctor) {
             await DoctorService.instance.ensureUserIsDoctor(
               uid: user.uid,
-              email: trimmedEmail,
+              email: normalizedEmail,
               displayName: trimmedName,
             );
           }
@@ -580,6 +705,16 @@ class AuthService {
       }
       return null;
     } on FirebaseAuthException catch (e) {
+      if (e.code == 'email-already-in-use') {
+        final existing = await _findExistingAccountRoleByEmail(
+          normalizedEmail,
+          scanCaseInsensitive: true,
+        );
+        return _crossRoleRegistrationMessage(
+          existingRole: existing,
+          targetRole: effectiveRole,
+        );
+      }
       return _mapError(e);
     } catch (e) {
       final str = e.toString();
