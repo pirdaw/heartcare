@@ -63,7 +63,7 @@ void main() {
     expect(find.text('Konsultasi Dokter'), findsOneWidget);
 
     // Verify Subtitle Ringkasan
-    expect(find.text('Dokter Terdaftar (Real-Time)'), findsOneWidget);
+    expect(find.text('Dokter Terdaftar'), findsOneWidget);
 
     // Verify No Ratings clutter the list
     expect(find.byIcon(Icons.star_rounded), findsNothing);

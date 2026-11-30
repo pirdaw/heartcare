@@ -16,7 +16,6 @@ import '../services/call_service.dart';
 import '../services/chat_service.dart';
 import '../services/language_service.dart';
 import '../services/chat_notification_service.dart';
-import '../widgets/chat_notification_sheet.dart';
 import '../widgets/heartcare_bottom_nav_bar.dart';
 
 
@@ -40,7 +39,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _selectedCategory = 'Semua';
   List<Map<String, dynamic>> _cachedDoctors = [];
   List<Map<String, dynamic>> _doctorsCollectionList = [];
   bool _isActionLoading = false;
@@ -226,138 +224,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            actions: [
-              // Tombol Chat Notifications
-              ListenableBuilder(
-                listenable: ChatNotificationService.instance,
-                builder: (context, _) {
-                  final authUser = FirebaseAuth.instance.currentUser;
-                  final profile = UserProfileService.instance.currentProfile;
-                  final patientId =
-                      authUser?.uid ?? authUser?.email ?? profile.nama;
-                  final patientName = profile.nama.isNotEmpty
-                      ? profile.nama
-                      : (authUser?.displayName ?? 'Pasien');
-                  final unread = ChatNotificationService.instance
-                      .getUnreadCountForPatientAccount(
-                        patientId: patientId,
-                        patientName: patientName,
-                      );
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Material(
-                      color: isDark
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => ChatNotificationSheet.show(
-                          context,
-                          viewerRole: ChatSenderRole.patient,
-                          patientId: patientId,
-                          patientName: patientName,
-                        ),
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          alignment: Alignment.center,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Icon(
-                                Icons.notifications_outlined,
-                                size: 20,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF0F172A),
-                              ),
-                              if (unread > 0)
-                                Positioned(
-                                  top: -4,
-                                  right: -4,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    constraints: const BoxConstraints(
-                                      minWidth: 16,
-                                      minHeight: 16,
-                                    ),
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFFEF4444),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      unread > 9 ? '9+' : '$unread',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.bold,
-                                        height: 1,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              // Tombol tambah / daftar dokter baru
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Material(
-                  color: isDark
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              const SignupPage(initialRole: 'doctor'),
-                        ),
-                      );
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.person_add_alt_1_rounded,
-                            size: 17,
-                            color: isDark
-                                ? const Color(0xFF38BDF8)
-                                : brandPrimary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '+ Dokter',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: isDark
-                                  ? const Color(0xFF38BDF8)
-                                  : brandPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ),
           body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _usersStream,
@@ -422,35 +288,17 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
               final List<Map<String, dynamic>> allDoctors =
                   mergedMap.values.toList();
 
-              // Kategori spesialisasi dinamis dari dokter yang terdaftar
-              final Set<String> categorySet = {'Semua'};
-              for (final doc in allDoctors) {
-                final sp = doc['spesialis'] as String;
-                if (sp.isNotEmpty) {
-                  categorySet.add(sp);
-                }
-              }
-              final List<String> categories = categorySet.toList();
-
-              // Filter pencarian dan kategori
+              // Filter pencarian dokter
               final query = _searchQuery.trim().toLowerCase();
               final filteredDoctors = allDoctors.where((dokter) {
                 final nama = (dokter['nama'] as String).toLowerCase();
                 final spesialis = (dokter['spesialis'] as String).toLowerCase();
                 final lokasi = (dokter['lokasi'] as String).toLowerCase();
 
-                final matchesQuery = query.isEmpty ||
+                return query.isEmpty ||
                     nama.contains(query) ||
                     spesialis.contains(query) ||
                     lokasi.contains(query);
-
-                if (!matchesQuery) return false;
-
-                if (_selectedCategory != 'Semua') {
-                  return (dokter['spesialis'] as String) == _selectedCategory;
-                }
-
-                return true;
               }).toList();
 
               return SafeArea(
@@ -581,38 +429,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                     ),
 
                     // =========================================================
-                    // KATEGORI DOKTER
-                    // =========================================================
-                    if (categories.length > 1) ...[
-                      SizedBox(
-                        height: 38,
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          itemCount: categories.length,
-                          itemBuilder: (context, index) {
-                            final String category = categories[index];
-                            final bool selected = _selectedCategory == category;
-
-                            return GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _selectedCategory = category;
-                                });
-                              },
-                              child: _categoryItem(
-                                category,
-                                selected,
-                                isDark: isDark,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-
-                    // =========================================================
                     // SUBHEADER: RINGKASAN JUMLAH DOKTER
                     // =========================================================
                     Padding(
@@ -624,7 +440,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            tr('Dokter Terdaftar (Real-Time)', 'Registered Doctors (Real-Time)'),
+                            tr('Dokter Terdaftar', 'Registered Doctors'),
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
@@ -874,58 +690,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
     );
   },
 );
-  }
-
-  // =========================================================
-  // CATEGORY ITEM
-  // =========================================================
-  Widget _categoryItem(
-    String text,
-    bool selected, {
-    bool isDark = false,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(right: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        gradient: selected
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF0EA5E9), Color(0xFF0284C7)],
-              )
-            : null,
-        color: selected
-            ? null
-            : (isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F3F6)),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: selected
-              ? const Color(0xFF0284C7)
-              : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-        ),
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: const Color(0xFF0284C7).withValues(alpha: 0.28),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ]
-            : null,
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          color: selected
-              ? Colors.white
-              : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF4B5563)),
-        ),
-      ),
-    );
   }
 
   // =========================================================
