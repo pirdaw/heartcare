@@ -1,0 +1,14 @@
+{
+  "firestore": {
+    "rules": "firestore.rules.stage-1b-1-2b.draft"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "singleProjectMode": true
+  }
+}

@@ -1,0 +1,518 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // HELPER FUNCTIONS (KEAMANAN & OTORISASI BERBASIS AUTH / CUSTOM CLAIMS)
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Hak Admin HANYA diakui dari Firebase Auth Custom Claim `admin == true`.
+    // Field Firestore `role: 'admin'` TIDAK PERNAH memberikan hak Admin.
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.get('admin', false) == true;
+    }
+
+    function isNonEmptyString(val) {
+      return val is string && val.trim().size() > 0;
+    }
+
+    // =========================================================================
+    // A. USER PROFILES (/users/{userId}) & SCREENINGS SUBCOLLECTION
+    // =========================================================================
+
+    function isValidUserCreateByOwner(userId) {
+      let allowedKeys = [
+        'uid', 'nama', 'name', 'email', 'telepon', 'phone', 'noHp',
+        'ttl', 'tanggalLahir', 'tanggal_lahir', 'jenisKelamin', 'gender',
+        'alamat', 'golonganDarah', 'tinggiBadan', 'beratBadan', 'alergi',
+        'penyakitDiderita', 'riwayatOperasi', 'fotoProfil', 'foto',
+        'role', 'createdAt', 'updatedAt'
+      ];
+      return request.resource.data.keys().hasOnly(allowedKeys)
+          && (!request.resource.data.keys().hasAny(['uid']) || request.resource.data.uid == userId)
+          && (!request.resource.data.keys().hasAny(['role']) || request.resource.data.role == 'patient');
+    }
+
+    function isValidUserUpdateByOwner(userId) {
+      let patientEditableKeys = [
+        'nama', 'name', 'email', 'telepon', 'phone', 'noHp',
+        'ttl', 'tanggalLahir', 'tanggal_lahir', 'jenisKelamin', 'gender',
+        'alamat', 'golonganDarah', 'tinggiBadan', 'beratBadan', 'alergi',
+        'penyakitDiderita', 'riwayatOperasi', 'fotoProfil', 'foto',
+        'updatedAt'
+      ];
+      let doctorExtraEditableKeys = [
+        'sip', 'sipExpiry', 'spesialis', 'lokasi', 'pengalaman', 'tentang',
+        'noWa', 'whatsapp', 'isOnline', 'lastActiveAt'
+      ];
+      let immutableOrPrivilegedKeys = [
+        'role', 'uid', 'isActive', 'active', 'status',
+        'verifiedByAdmin', 'verificationStatus', 'isVerified',
+        'verifiedAt', 'approvedBy', 'customClaims', 'admin', 'isAdmin',
+        'disabled', 'createdAt'
+      ];
+      let isExistingDoctor = resource.data.get('role', '') == 'doctor';
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return !changedKeys.hasAny(immutableOrPrivilegedKeys)
+          && (!request.resource.data.keys().hasAny(['uid']) || request.resource.data.uid == userId)
+          && (
+               (!isExistingDoctor && changedKeys.hasOnly(patientEditableKeys))
+            || (isExistingDoctor && changedKeys.hasOnly(patientEditableKeys.concat(doctorExtraEditableKeys)))
+             );
+    }
+
+    match /users/{userId} {
+      // Prinsip least privilege: hanya pemilik UID yang dapat membaca atau memperbarui profilnya sendiri.
+      // Admin Custom Claims tidak memperoleh akses baca, list, tulis, maupun hapus atas profil medis pasien.
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      // Pembuatan akun pasien baru: hanya UID sendiri, role opsional atau 'patient', tanpa field ekstra/otorisasi.
+      allow create: if isOwner(userId) && !isAdmin() && isValidUserCreateByOwner(userId);
+
+      // Pembaruan profil sendiri: dilarang mengubah role maupun field otorisasi/tidak tervalidasi.
+      allow update: if isOwner(userId) && !isAdmin() && resource != null && isValidUserUpdateByOwner(userId);
+
+      allow delete: if false;
+
+      // Rekam skrining jantung pasien bersifat privat per pemilik UID.
+      match /screenings/{screeningId} {
+        allow read, write: if isOwner(userId) && !isAdmin();
+      }
+    }
+
+    // =========================================================================
+    // B. DOCTOR CATALOG (/doctors/{doctorId})
+    // =========================================================================
+
+    function isVerifiedActiveDoctorDoc(data) {
+      return data.get('role', '') == 'doctor'
+          && data.get('isActive', false) == true
+          && (
+               data.get('verifiedByAdmin', false) == true
+            || data.get('verificationStatus', '') == 'verified'
+             );
+    }
+
+    function isValidDoctorSelfUpdate() {
+      let editableKeys = [
+        'nama', 'name', 'foto', 'sip', 'spesialis', 'lokasi',
+        'pengalaman', 'tentang', 'telepon', 'noWa', 'whatsapp',
+        'jenisKelamin', 'isOnline', 'lastActiveAt', 'updatedAt'
+      ];
+      let protectedKeys = [
+        'role', 'uid', 'isActive', 'active', 'status',
+        'verifiedByAdmin', 'verificationStatus', 'isVerified',
+        'verifiedAt', 'approvedBy', 'createdAt', 'email'
+      ];
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return resource.data.get('role', '') == 'doctor'
+          && !changedKeys.hasAny(protectedKeys)
+          && changedKeys.hasOnly(editableKeys);
+    }
+
+    match /doctors/{doctorId} {
+      // Pasien terautentikasi hanya boleh membaca dokter yang aktif & terverifikasi.
+      // Dokter boleh membaca profil miliknya sendiri; Admin dapat membaca semua.
+      allow get: if isAdmin()
+                 || isOwner(doctorId)
+                 || (isAuthenticated() && resource != null && isVerifiedActiveDoctorDoc(resource.data));
+      allow list: if isAdmin()
+                  || (isAuthenticated() && resource != null && isVerifiedActiveDoctorDoc(resource.data));
+
+      // Pembuatan dokter & perubahan status verifikasi/aktivasi hanya via Admin / backend tepercaya.
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (isOwner(doctorId) && resource != null && isValidDoctorSelfUpdate());
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // C. CHAT ROOMS (/chats/{chatId}) & SUBKOLEKSI MESSAGES
+    // Admin TIDAK memperoleh akses ke percakapan konsultasi privat pasien-dokter.
+    // =========================================================================
+
+    function isChatParticipantData(data) {
+      return isAuthenticated()
+          && !isAdmin()
+          && data != null
+          && (
+               request.auth.uid == data.get('patientId', '')
+            || request.auth.uid == data.get('doctorId', '')
+             );
+    }
+
+    function isValidClientChatCreate(chatId) {
+      let allowedCreateKeys = [
+        'chatId', 'patientId', 'patientName', 'patientPhoto',
+        'doctorId', 'doctorName', 'doctorPhoto', 'doctorSpecialty',
+        'lastMessage', 'lastMessageTime', 'lastMessageLocalTime',
+        'lastSenderRole', 'lastSenderId', 'lastSenderName', 'lastMessageId',
+        'senderSessionId', 'unreadCountDoctor', 'unreadCountPatient',
+        'hasInitialBotReplied', 'createdAt', 'updatedAt'
+      ];
+      let data = request.resource.data;
+      let patientId = data.get('patientId', '');
+      let doctorId = data.get('doctorId', '');
+      return isAuthenticated()
+          && !isAdmin()
+          && isNonEmptyString(patientId)
+          && isNonEmptyString(doctorId)
+          && patientId == request.auth.uid
+          && patientId != doctorId
+          && exists(/databases/$(database)/documents/doctors/$(doctorId))
+          && isVerifiedActiveDoctorDoc(get(/databases/$(database)/documents/doctors/$(doctorId)).data)
+          && (!data.keys().hasAny(['chatId']) || data.chatId == chatId)
+          && !data.keys().hasAny(['callSession'])
+          && data.keys().hasOnly(allowedCreateKeys)
+          && (!data.keys().hasAny(['patientName']) || data.get('patientName', null) is string)
+          && (!data.keys().hasAny(['patientPhoto']) || data.get('patientPhoto', null) is string)
+          && (!data.keys().hasAny(['doctorName']) || data.get('doctorName', null) is string)
+          && (!data.keys().hasAny(['doctorPhoto']) || data.get('doctorPhoto', null) is string)
+          && (!data.keys().hasAny(['doctorSpecialty']) || data.get('doctorSpecialty', null) is string)
+          && (!data.keys().hasAny(['lastMessage']) || data.get('lastMessage', null) is string)
+          && (!data.keys().hasAny(['lastMessageTime']) || data.get('lastMessageTime', null) is timestamp)
+          && (!data.keys().hasAny(['lastMessageLocalTime']) || data.get('lastMessageLocalTime', null) is int)
+          && (!data.keys().hasAny(['lastSenderName']) || data.get('lastSenderName', null) is string)
+          && (!data.keys().hasAny(['lastMessageId']) || isNonEmptyString(data.get('lastMessageId', '')))
+          && (!data.keys().hasAny(['senderSessionId']) || isNonEmptyString(data.get('senderSessionId', '')))
+          && (!data.keys().hasAny(['createdAt']) || data.get('createdAt', null) is timestamp)
+          && (!data.keys().hasAny(['updatedAt']) || data.get('updatedAt', null) is timestamp)
+          && (!data.keys().hasAny(['lastSenderRole']) || data.lastSenderRole in ['', 'patient'])
+          && (!data.keys().hasAny(['lastSenderId']) || data.lastSenderId == '' || data.lastSenderId == request.auth.uid)
+          && (!data.keys().hasAny(['lastMessage']) || data.lastMessage == '' || data.get('lastSenderRole', '') == 'patient')
+          && data.get('unreadCountPatient', 0) == 0
+          && (data.get('unreadCountDoctor', 0) is int && data.get('unreadCountDoctor', 0) >= 0 && data.get('unreadCountDoctor', 0) <= 1)
+          && (!data.keys().hasAny(['hasInitialBotReplied']) || data.hasInitialBotReplied == false);
+    }
+
+    function isValidChatMetadataTypes(data, changedKeys) {
+      return (!changedKeys.hasAny(['patientName']) || data.get('patientName', null) is string)
+          && (!changedKeys.hasAny(['patientPhoto']) || data.get('patientPhoto', null) is string)
+          && (!changedKeys.hasAny(['doctorName']) || data.get('doctorName', null) is string)
+          && (!changedKeys.hasAny(['doctorPhoto']) || data.get('doctorPhoto', null) is string)
+          && (!changedKeys.hasAny(['doctorSpecialty']) || data.get('doctorSpecialty', null) is string)
+          && (!changedKeys.hasAny(['lastMessage']) || data.get('lastMessage', null) is string)
+          && (!changedKeys.hasAny(['lastMessageTime']) || data.get('lastMessageTime', null) is timestamp)
+          && (!changedKeys.hasAny(['lastMessageLocalTime']) || data.get('lastMessageLocalTime', null) is int)
+          && (!changedKeys.hasAny(['lastSenderRole']) || data.get('lastSenderRole', null) is string)
+          && (!changedKeys.hasAny(['lastSenderId']) || data.get('lastSenderId', null) is string)
+          && (!changedKeys.hasAny(['lastSenderName']) || data.get('lastSenderName', null) is string)
+          && (!changedKeys.hasAny(['lastMessageId']) || isNonEmptyString(data.get('lastMessageId', '')))
+          && (!changedKeys.hasAny(['senderSessionId']) || isNonEmptyString(data.get('senderSessionId', '')))
+          && (!changedKeys.hasAny(['unreadCountDoctor']) || (data.get('unreadCountDoctor', -1) is int && data.get('unreadCountDoctor', -1) >= 0))
+          && (!changedKeys.hasAny(['unreadCountPatient']) || (data.get('unreadCountPatient', -1) is int && data.get('unreadCountPatient', -1) >= 0))
+          && (!changedKeys.hasAny(['hasInitialBotReplied']) || data.get('hasInitialBotReplied', null) is bool)
+          && (!changedKeys.hasAny(['updatedAt']) || data.get('updatedAt', null) is timestamp);
+    }
+
+    function isValidChatReadModeUpdate(changedKeys, isPatient, isDoctor) {
+      let data = request.resource.data;
+      return (
+               isPatient
+            && changedKeys.hasOnly(['unreadCountPatient', 'lastSenderRole', 'updatedAt'])
+            && (changedKeys.hasAny(['unreadCountPatient', 'lastSenderRole']) || changedKeys.size() == 0)
+            && data.get('lastSenderRole', '') == 'patient_read'
+            && data.get('unreadCountPatient', -1) == 0
+             )
+          || (
+               isDoctor
+            && changedKeys.hasOnly(['unreadCountDoctor', 'lastSenderRole', 'updatedAt'])
+            && (changedKeys.hasAny(['unreadCountDoctor', 'lastSenderRole']) || changedKeys.size() == 0)
+            && data.get('lastSenderRole', '') == 'doctor_read'
+            && data.get('unreadCountDoctor', -1) == 0
+             );
+    }
+
+    function isValidChatMessageSummaryUpdate(changedKeys, isPatient, isDoctor) {
+      let data = request.resource.data;
+      let patientSummaryKeys = [
+        'lastMessage', 'lastMessageTime', 'lastMessageLocalTime',
+        'lastSenderRole', 'lastSenderId', 'lastSenderName', 'lastMessageId',
+        'senderSessionId', 'unreadCountDoctor', 'patientName', 'patientPhoto',
+        'updatedAt'
+      ];
+      let doctorSummaryKeys = [
+        'lastMessage', 'lastMessageTime', 'lastMessageLocalTime',
+        'lastSenderRole', 'lastSenderId', 'lastSenderName', 'lastMessageId',
+        'senderSessionId', 'unreadCountPatient', 'doctorName', 'doctorPhoto',
+        'doctorSpecialty', 'updatedAt'
+      ];
+      return changedKeys.hasAny(['lastMessageId'])
+          && data.get('lastMessage', null) is string
+          && isNonEmptyString(data.get('lastMessageId', ''))
+          && (
+               (
+                 isPatient
+              && changedKeys.hasOnly(patientSummaryKeys)
+              && data.get('lastSenderRole', '') == 'patient'
+              && data.get('lastSenderId', '') == request.auth.uid
+              && (
+                   !changedKeys.hasAny(['unreadCountDoctor'])
+                || data.get('unreadCountDoctor', -1) == resource.data.get('unreadCountDoctor', 0) + 1
+                 )
+               )
+            || (
+                 isDoctor
+              && changedKeys.hasOnly(doctorSummaryKeys)
+              && data.get('lastSenderRole', '') == 'doctor'
+              && data.get('lastSenderId', '') == request.auth.uid
+              && (
+                   !changedKeys.hasAny(['unreadCountPatient'])
+                || data.get('unreadCountPatient', -1) == resource.data.get('unreadCountPatient', 0) + 1
+                 )
+               )
+             );
+    }
+
+    function isValidChatProfileOrBotUpdate(changedKeys, isPatient, isDoctor) {
+      let data = request.resource.data;
+      return changedKeys.size() > 0
+          && (
+               (
+                 isPatient
+              && changedKeys.hasOnly(['patientName', 'patientPhoto', 'hasInitialBotReplied', 'updatedAt'])
+              && (!changedKeys.hasAny(['hasInitialBotReplied']) || data.get('hasInitialBotReplied', false) == true)
+               )
+            || (
+                 isDoctor
+              && changedKeys.hasOnly(['doctorName', 'doctorPhoto', 'doctorSpecialty', 'updatedAt'])
+               )
+             );
+    }
+
+    function isValidClientChatUpdate() {
+      let protectedKeys = ['patientId', 'doctorId', 'chatId', 'createdAt', 'callSession'];
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let isPatient = request.auth.uid == resource.data.get('patientId', '');
+      let isDoctor = request.auth.uid == resource.data.get('doctorId', '');
+      return isChatParticipantData(resource.data)
+          && !changedKeys.hasAny(protectedKeys)
+          && isValidChatMetadataTypes(request.resource.data, changedKeys)
+          && (
+               isValidChatMessageSummaryUpdate(changedKeys, isPatient, isDoctor)
+            || isValidChatReadModeUpdate(changedKeys, isPatient, isDoctor)
+            || isValidChatProfileOrBotUpdate(changedKeys, isPatient, isDoctor)
+             );
+    }
+
+    function isParentChatParticipant(chatId) {
+      return isAuthenticated()
+          && !isAdmin()
+          && exists(/databases/$(database)/documents/chats/$(chatId))
+          && isChatParticipantData(get(/databases/$(database)/documents/chats/$(chatId)).data);
+    }
+
+    function isValidMessageCreatePayload(data, parentChat) {
+      let allowedMsgKeys = [
+        'id', 'senderId', 'senderRole', 'senderName', 'message',
+        'attachmentType', 'imagePath', 'timestamp', 'localTimestamp',
+        'clientTime', 'isRead'
+      ];
+      return data.keys().hasOnly(allowedMsgKeys)
+          && data.keys().hasAll(['id', 'senderId', 'senderRole', 'senderName', 'message'])
+          && isNonEmptyString(data.id)
+          && data.senderId == request.auth.uid
+          && isNonEmptyString(data.senderName)
+          && data.message is string
+          && (
+               isNonEmptyString(data.message)
+            || isNonEmptyString(data.get('imagePath', ''))
+            || isNonEmptyString(data.get('attachmentType', ''))
+             )
+          && (
+               (data.senderRole == 'patient' && request.auth.uid == parentChat.get('patientId', ''))
+            || (data.senderRole == 'doctor' && request.auth.uid == parentChat.get('doctorId', ''))
+             )
+          && (!data.keys().hasAny(['attachmentType']) || data.attachmentType == null || isNonEmptyString(data.attachmentType))
+          && (!data.keys().hasAny(['imagePath']) || data.imagePath == null || isNonEmptyString(data.imagePath))
+          && (!data.keys().hasAny(['timestamp']) || data.timestamp is timestamp)
+          && (!data.keys().hasAny(['localTimestamp']) || data.localTimestamp is int)
+          && (!data.keys().hasAny(['clientTime']) || isNonEmptyString(data.clientTime))
+          && (!data.keys().hasAny(['isRead']) || data.isRead == false);
+    }
+
+    function isValidMessageUpdatePayload(parentChat) {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let senderId = resource.data.get('senderId', '');
+      return changedKeys.hasOnly(['isRead'])
+          && request.resource.data.get('isRead', null) is bool
+          && isNonEmptyString(senderId)
+          && request.auth.uid != senderId
+          && (
+               (request.auth.uid == parentChat.get('patientId', '') && senderId == parentChat.get('doctorId', ''))
+            || (request.auth.uid == parentChat.get('doctorId', '') && senderId == parentChat.get('patientId', ''))
+             );
+    }
+
+    match /chats/{chatId} {
+      allow read: if resource != null && isChatParticipantData(resource.data);
+      allow create: if isValidClientChatCreate(chatId);
+      allow update: if resource != null && isValidClientChatUpdate();
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isParentChatParticipant(chatId);
+        allow create: if isParentChatParticipant(chatId)
+                      && isValidMessageCreatePayload(
+                           request.resource.data,
+                           get(/databases/$(database)/documents/chats/$(chatId)).data
+                         );
+        allow update: if resource != null
+                      && isParentChatParticipant(chatId)
+                      && isValidMessageUpdatePayload(
+                           get(/databases/$(database)/documents/chats/$(chatId)).data
+                         );
+        allow delete: if false;
+      }
+
+      // Default-deny untuk subkoleksi lain di bawah /chats/{chatId}
+      match /{subcol}/{docId} {
+        allow read, write: if false;
+      }
+    }
+
+    // =========================================================================
+    // D. VIDEO CALLS (/video_calls/{callId})
+    // Lifecycle dikelola penuh oleh Cloud Functions (client read-only bagi peserta sah).
+    // =========================================================================
+
+    function isValidVideoCallReader(data) {
+      return isAuthenticated()
+          && !isAdmin()
+          && data.get('createdByServer', false) == true
+          && (
+               request.auth.uid == data.get('patientId', '')
+            || request.auth.uid == data.get('doctorId', '')
+            || request.auth.uid == data.get('callerId', '')
+            || request.auth.uid == data.get('receiverId', '')
+             );
+    }
+
+    match /video_calls/{callId} {
+      allow read: if resource != null && isValidVideoCallReader(resource.data);
+      allow create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // E. CALL LOCKS (/call_locks/{lockId})
+    // Dikelola eksklusif oleh transaksi Cloud Functions via Admin SDK.
+    // =========================================================================
+
+    match /call_locks/{lockId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // F. CONSULTATION BOOKINGS (/consultation_bookings/{bookingId})
+    // Catatan audit Stage 1B-1.2B: Model DoctorBooking belum menyimpan patientId
+    // UID dan masih dikelola lokal di SharedPreferences; ditutup eksplisit.
+    // =========================================================================
+
+    match /consultation_bookings/{bookingId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // G. ARTICLES MANAGEMENT (/articles/{articleId})
+    // =========================================================================
+
+    function hasExactArticleKeys(data) {
+      return data.keys().hasOnly([
+               'title', 'category', 'summary', 'content', 'imageUrl',
+               'readDuration', 'status', 'authorName', 'authorUid',
+               'dateFormatted', 'createdAt', 'publishedAt', 'updatedAt'
+             ])
+          && data.keys().hasAll([
+               'title', 'category', 'summary', 'content', 'imageUrl',
+               'readDuration', 'status', 'authorName', 'authorUid',
+               'dateFormatted', 'createdAt', 'publishedAt', 'updatedAt'
+             ]);
+    }
+
+    function isValidArticleSchema(data) {
+      return hasExactArticleKeys(data)
+          && isNonEmptyString(data.title)
+          && isNonEmptyString(data.category)
+          && isNonEmptyString(data.summary)
+          && isNonEmptyString(data.content)
+          && (data.imageUrl == null || isNonEmptyString(data.imageUrl))
+          && data.readDuration is int
+          && data.readDuration > 0
+          && data.status in ['draft', 'published', 'archived']
+          && isNonEmptyString(data.authorName)
+          && isNonEmptyString(data.authorUid)
+          && isNonEmptyString(data.dateFormatted)
+          && data.createdAt is timestamp
+          && (data.publishedAt == null || data.publishedAt is timestamp)
+          && data.updatedAt is timestamp;
+    }
+
+    function isValidArticleCreate(data) {
+      return data.status in ['draft', 'published']
+          && data.authorUid == request.auth.uid
+          && data.updatedAt >= data.createdAt
+          && (
+               (data.status == 'draft' && data.publishedAt == null)
+            || (data.status == 'published' && data.publishedAt is timestamp)
+             );
+    }
+
+    function isValidArticleStatusTransition(oldStatus, newStatus) {
+      return (oldStatus == 'draft' && newStatus in ['draft', 'published'])
+          || (oldStatus == 'published' && newStatus in ['published', 'archived', 'draft'])
+          || (oldStatus == 'archived' && newStatus in ['archived', 'draft']);
+    }
+
+    function isValidArticleUpdate(oldData, newData) {
+      return isValidArticleStatusTransition(oldData.status, newData.status)
+          && newData.createdAt == oldData.createdAt
+          && newData.authorUid == oldData.authorUid
+          && newData.authorName == oldData.authorName
+          && newData.updatedAt >= oldData.createdAt
+          && (
+               (oldData.publishedAt != null && newData.publishedAt == oldData.publishedAt)
+            || (oldData.publishedAt == null && newData.status == 'draft' && newData.publishedAt == null)
+            || (oldData.publishedAt == null && newData.status == 'published' && newData.publishedAt is timestamp)
+             )
+          && (
+               (oldData.publishedAt == null && newData.status == 'published')
+            || newData.dateFormatted == oldData.dateFormatted
+             );
+    }
+
+    match /articles/{articleId} {
+      allow read: if isAuthenticated()
+                  && (
+                       (resource != null && resource.data.get('status', '') == 'published')
+                    || isAdmin()
+                     );
+
+      allow create: if isAdmin()
+                    && isValidArticleSchema(request.resource.data)
+                    && isValidArticleCreate(request.resource.data);
+
+      allow update: if isAdmin()
+                    && isValidArticleSchema(request.resource.data)
+                    && isValidArticleUpdate(resource.data, request.resource.data);
+
+      allow delete: if isAdmin()
+                    && resource != null
+                    && resource.data.get('status', '') == 'archived';
+    }
+
+    // =========================================================================
+    // DEFAULT-DENY FALLBACK UNTUK SELURUH KOLEKSI LAIN
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "heartcare-firestore-rules-tests",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test ./stage-1b-1-2b.rules.test.mjs && node --test ./articles.rules.test.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0"
+  }
+}
