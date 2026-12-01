@@ -20,6 +20,7 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
 
   int _currentStep = 1;
   final int _totalSteps = 5;
+  bool _returnToReviewOnEdit = false;
 
   // ============================================================
   // FORM STEP 1 - DATA DIRI
@@ -78,10 +79,12 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
           return 'Mohon masukkan usia Anda terlebih dahulu.';
         }
         final age = int.tryParse(ageStr);
-        if (age == null || age <= 0 || age > 120) {
+        if (age == null ||
+            age < ScreeningData.minAge ||
+            age > ScreeningData.maxAge) {
           return 'Mohon masukkan usia yang valid (1 - 120 tahun).';
         }
-        if (_selectedGender == null || _selectedGender!.trim().isEmpty) {
+        if (_selectedGender != 'Laki-laki' && _selectedGender != 'Perempuan') {
           return 'Mohon pilih jenis kelamin Anda (Laki-laki / Perempuan).';
         }
         return null;
@@ -94,22 +97,26 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
         if (bpStr.isEmpty) {
           return 'Mohon masukkan nilai tekanan darah sistolik (Pertanyaan 2).';
         }
-        final bp = double.tryParse(bpStr);
-        if (bp == null || bp <= 0) {
-          return 'Mohon masukkan nilai tekanan darah yang valid (contoh: 120).';
+        final bp = ScreeningData.parseFiniteDouble(bpStr);
+        if (bp == null ||
+            bp < ScreeningData.minBloodPressure ||
+            bp > ScreeningData.maxBloodPressure) {
+          return 'Tekanan darah harus berupa angka valid (50 - 300 mmHg, contoh: 120).';
         }
         final cholStr = _cholesterolController.text.trim();
         if (cholStr.isEmpty) {
           return 'Mohon masukkan kadar kolesterol total (Pertanyaan 3).';
         }
-        final chol = double.tryParse(cholStr);
-        if (chol == null || chol <= 0) {
-          return 'Mohon masukkan kadar kolesterol yang valid (contoh: 200).';
+        final chol = ScreeningData.parseFiniteDouble(cholStr);
+        if (chol == null ||
+            chol < ScreeningData.minCholesterol ||
+            chol > ScreeningData.maxCholesterol) {
+          return 'Kadar kolesterol harus berupa angka valid (50 - 700 mg/dL, contoh: 200).';
         }
         return null;
 
       case 3:
-        if (_fastingBloodSugar == null || _fastingBloodSugar!.trim().isEmpty) {
+        if (_fastingBloodSugar != 'Ya' && _fastingBloodSugar != 'Tidak') {
           return 'Mohon pilih jawaban gula darah puasa (Pertanyaan 4).';
         }
         if (_restingEcg == null || _restingEcg!.trim().isEmpty) {
@@ -119,23 +126,27 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
         if (hrStr.isEmpty) {
           return 'Mohon masukkan detak jantung maksimum (Pertanyaan 6).';
         }
-        final hr = double.tryParse(hrStr);
-        if (hr == null || hr <= 0) {
-          return 'Mohon masukkan detak jantung maksimum yang valid (contoh: 150).';
+        final hr = ScreeningData.parseFiniteDouble(hrStr);
+        if (hr == null ||
+            hr < ScreeningData.minMaxHeartRate ||
+            hr > ScreeningData.maxMaxHeartRate) {
+          return 'Detak jantung maksimum harus berupa angka valid (40 - 250 bpm, contoh: 150).';
         }
         return null;
 
       case 4:
-        if (_exerciseAngina == null || _exerciseAngina!.trim().isEmpty) {
+        if (_exerciseAngina != 'Ya' && _exerciseAngina != 'Tidak') {
           return 'Mohon pilih jawaban nyeri dada saat aktivitas (Pertanyaan 7).';
         }
-        final oldpeakStr = _oldpeakController.text.trim().replaceAll(',', '.');
+        final oldpeakStr = _oldpeakController.text.trim();
         if (oldpeakStr.isEmpty) {
           return 'Mohon masukkan nilai depresi ST / oldpeak (Pertanyaan 8).';
         }
-        final oldpeak = double.tryParse(oldpeakStr);
-        if (oldpeak == null || oldpeak < 0) {
-          return 'Mohon masukkan nilai oldpeak yang valid (contoh: 1.0 atau 0).';
+        final oldpeak = ScreeningData.parseFiniteDouble(oldpeakStr);
+        if (oldpeak == null ||
+            oldpeak < ScreeningData.minOldpeak ||
+            oldpeak > ScreeningData.maxOldpeak) {
+          return 'Nilai oldpeak harus berupa angka valid (0 - 10 mm, contoh: 1.0).';
         }
         if (_stSlope == null || _stSlope!.trim().isEmpty) {
           return 'Mohon pilih kemiringan segmen ST (Pertanyaan 9).';
@@ -143,8 +154,10 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
         return null;
 
       case 5:
-        if (_majorVessels == null) {
-          return 'Mohon pilih jumlah pembuluh darah utama (Pertanyaan 10).';
+        if (_majorVessels == null ||
+            _majorVessels! < ScreeningData.minMajorVessels ||
+            _majorVessels! > ScreeningData.maxMajorVessels) {
+          return 'Mohon pilih jumlah pembuluh darah utama antara 0 sampai 3 (Pertanyaan 10).';
         }
         if (_thal == null || _thal!.trim().isEmpty) {
           return 'Mohon pilih hasil pemeriksaan thal (Pertanyaan 11).';
@@ -192,6 +205,48 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
     );
   }
 
+  ScreeningData _buildCurrentData() {
+    return ScreeningData(
+      age: _ageController.text.trim(),
+      gender: _selectedGender,
+      chestPainType: _selectedChestPain,
+      restingBloodPressure: _systolicController.text.trim(),
+      cholesterol: _cholesterolController.text.trim(),
+      fastingBloodSugar: _fastingBloodSugar,
+      restingEcg: _restingEcg,
+      maxHeartRate: _maxHeartRateController.text.trim(),
+      exerciseAngina: _exerciseAngina,
+      oldpeak: _oldpeakController.text.trim(),
+      stSlope: _stSlope,
+      majorVessels: _majorVessels,
+      thal: _thal,
+    );
+  }
+
+  Future<void> _openReviewPage() async {
+    final data = _buildCurrentData();
+    final validationErrors = data.validate();
+    if (validationErrors.isNotEmpty) {
+      _showValidationError(validationErrors.first);
+      return;
+    }
+
+    final selectedStep = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ScreeningReviewPage(data: data),
+      ),
+    );
+
+    // Jika user memilih untuk mengoreksi pertanyaan/step tertentu dari Halaman Review
+    if (selectedStep != null && mounted) {
+      setState(() {
+        _currentStep = selectedStep.clamp(1, _totalSteps);
+        _returnToReviewOnEdit = true;
+      });
+    }
+  }
+
   // ============================================================
   // NAVIGASI STEP
   // ============================================================
@@ -202,45 +257,33 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
       return;
     }
 
-    if (_currentStep < _totalSteps) {
-      setState(() {
-        _currentStep++;
-      });
-    } else {
-      // Selesai Pertanyaan 11 -> Navigasi ke Halaman Review Jawaban
-      final data = ScreeningData(
-        age: _ageController.text.trim(),
-        gender: _selectedGender,
-        chestPainType: _selectedChestPain,
-        restingBloodPressure: _systolicController.text.trim(),
-        cholesterol: _cholesterolController.text.trim(),
-        fastingBloodSugar: _fastingBloodSugar,
-        restingEcg: _restingEcg,
-        maxHeartRate: _maxHeartRateController.text.trim(),
-        exerciseAngina: _exerciseAngina,
-        oldpeak: _oldpeakController.text.trim(),
-        stSlope: _stSlope,
-        majorVessels: _majorVessels,
-        thal: _thal,
-      );
-
-      final selectedStep = await Navigator.push<int>(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ScreeningReviewPage(data: data),
-        ),
-      );
-
-      // Jika user memilih untuk mengoreksi step tertentu dari Halaman Review
-      if (selectedStep != null && mounted) {
+    if (_returnToReviewOnEdit || _currentStep >= _totalSteps) {
+      if (mounted) {
         setState(() {
-          _currentStep = selectedStep;
+          _returnToReviewOnEdit = false;
         });
       }
+      await _openReviewPage();
+      return;
     }
+
+    setState(() {
+      _currentStep++;
+    });
   }
 
   void _onPreviousStep() {
+    if (_returnToReviewOnEdit) {
+      final error = _validateCurrentStep();
+      if (error == null) {
+        setState(() {
+          _returnToReviewOnEdit = false;
+        });
+        _openReviewPage();
+        return;
+      }
+    }
+
     if (_currentStep > 1) {
       setState(() {
         _currentStep--;
@@ -397,19 +440,21 @@ class _ScreeningInputPageState extends State<ScreeningInputPage> {
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          'Lanjutkan',
-                          style: TextStyle(
+                          _returnToReviewOnEdit
+                              ? 'Simpan & Kembali ke Review'
+                              : 'Lanjutkan',
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 0.3,
                           ),
                         ),
-                        SizedBox(width: 8),
-                        Icon(
+                        const SizedBox(width: 8),
+                        const Icon(
                           Icons.arrow_forward_rounded,
                           size: 20,
                           color: Colors.white,

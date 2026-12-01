@@ -3,6 +3,7 @@ import 'package:heartcare/pages/home_page.dart';
 import 'package:heartcare/pages/riwayat_model.dart';
 import 'package:heartcare/pages/detail_riwayat_skrining_page.dart';
 import 'package:heartcare/pages/detail_riwayat_konsultasi_page.dart';
+import 'package:heartcare/pages/screening_intro_page.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/language_service.dart';
 import 'package:heartcare/widgets/heartcare_bottom_nav_bar.dart';
@@ -19,28 +20,44 @@ class _RiwayatPageState extends State<RiwayatPage> {
   int _selectedFilterIndex = 0; // 0: Semua, 1: Skrining, 2: Konsultasi
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      RiwayatService().ensureLoadedForCurrentUser();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final riwayatService = RiwayatService();
     return ValueListenableBuilder<String>(
       valueListenable: LanguageService.languageNotifier,
       builder: (context, _, _) {
         return ValueListenableBuilder<ThemeMode>(
           valueListenable: ThemeService.themeModeNotifier,
           builder: (context, themeMode, child) {
-            final isDark = themeMode == ThemeMode.dark;
-            final allItems = RiwayatService().items;
+            return AnimatedBuilder(
+              animation: riwayatService,
+              builder: (context, _) {
+                final isDark = themeMode == ThemeMode.dark;
+                final allItems = riwayatService.items;
 
-        final items = _selectedFilterIndex == 1
-            ? allItems.where((e) => e.type == RiwayatType.skrining).toList()
-            : (_selectedFilterIndex == 2
-                ? allItems
+                final items = _selectedFilterIndex == 1
+                    ? allItems
+                          .where((e) => e.type == RiwayatType.skrining)
+                          .toList()
+                    : (_selectedFilterIndex == 2
+                          ? allItems
+                                .where((e) => e.type == RiwayatType.konsultasi)
+                                .toList()
+                          : allItems);
+
+                final skriningCount = allItems
+                    .where((e) => e.type == RiwayatType.skrining)
+                    .length;
+                final konsultasiCount = allItems
                     .where((e) => e.type == RiwayatType.konsultasi)
-                    .toList()
-                : allItems);
-
-        final skriningCount =
-            allItems.where((e) => e.type == RiwayatType.skrining).length;
-        final konsultasiCount =
-            allItems.where((e) => e.type == RiwayatType.konsultasi).length;
+                    .length;
 
         return Scaffold(
           backgroundColor:
@@ -190,23 +207,51 @@ class _RiwayatPageState extends State<RiwayatPage> {
 
                   // 3. LIST OF CARDS
                   Expanded(
-                    child: items.isEmpty
-                        ? _buildEmptyState(isDark)
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
-                            itemCount: items.length,
-                            separatorBuilder: (context, index) =>
-                                const SizedBox(height: 16),
-                            itemBuilder: (context, index) {
-                              final item = items[index];
-                              if (item.type == RiwayatType.konsultasi) {
-                                return _buildDoctorCard(context, item, isDark);
-                              } else {
-                                return _buildScreeningCard(
-                                    context, item, isDark);
-                              }
-                            },
-                          ),
+                    child: riwayatService.isLoading && allItems.isEmpty
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                primaryTeal,
+                              ),
+                            ),
+                          )
+                        : riwayatService.loadError != null && allItems.isEmpty
+                            ? _buildLoadErrorState(
+                                riwayatService.loadError!,
+                                isDark,
+                              )
+                            : items.isEmpty
+                                ? _buildEmptyState(
+                                    isDark,
+                                    hasAnyHistory: allItems.isNotEmpty,
+                                  )
+                                : ListView.separated(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      6,
+                                      20,
+                                      20,
+                                    ),
+                                    itemCount: items.length,
+                                    separatorBuilder: (context, index) =>
+                                        const SizedBox(height: 16),
+                                    itemBuilder: (context, index) {
+                                      final item = items[index];
+                                      if (item.type == RiwayatType.konsultasi) {
+                                        return _buildDoctorCard(
+                                          context,
+                                          item,
+                                          isDark,
+                                        );
+                                      } else {
+                                        return _buildScreeningCard(
+                                          context,
+                                          item,
+                                          isDark,
+                                        );
+                                      }
+                                    },
+                                  ),
                   ),
 
                   // 4. BOTTOM NAVIGATION
@@ -216,10 +261,12 @@ class _RiwayatPageState extends State<RiwayatPage> {
             ),
           ),
         );
+              },
+            );
+          },
+        );
       },
     );
-  },
-);
   }
 
   // WIDGET HELPER: FILTER CHIP
@@ -710,9 +757,11 @@ class _RiwayatPageState extends State<RiwayatPage> {
   Widget _buildScreeningCard(
       BuildContext context, RiwayatItem item, bool isDark) {
     final isHigh = item.status == 'TINGGI';
+    final isModerate = item.status == 'SEDANG';
 
-    // Gradients & Colors tailored for High & Low Risk
+    // Gradients & Colors tailored for High, Moderate & Low Risk
     final LinearGradient cardGradient;
+    final LinearGradient badgeGradient;
     final Color borderColor;
     final Color shadowColor;
     final Color accentColor;
@@ -735,10 +784,38 @@ class _RiwayatPageState extends State<RiwayatPage> {
                 Color(0xFFFFECEE),
               ],
             );
+      badgeGradient = const LinearGradient(
+        colors: [Color(0xFFF43F5E), Color(0xFFE11D48)],
+      );
       borderColor =
           isDark ? const Color(0xFF881337) : const Color(0xFFFECDD3);
       shadowColor = const Color(0xFFE11D48);
       accentColor = const Color(0xFFE11D48);
+    } else if (isModerate) {
+      cardGradient = isDark
+          ? const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF2D200E),
+                Color(0xFF1F160A),
+              ],
+            )
+          : const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFFFFFBEB),
+                Color(0xFFFEF3C7),
+              ],
+            );
+      badgeGradient = const LinearGradient(
+        colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+      );
+      borderColor =
+          isDark ? const Color(0xFF92400E) : const Color(0xFFFDE68A);
+      shadowColor = const Color(0xFFD97706);
+      accentColor = const Color(0xFFD97706);
     } else {
       cardGradient = isDark
           ? const LinearGradient(
@@ -757,11 +834,16 @@ class _RiwayatPageState extends State<RiwayatPage> {
                 Color(0xFFDCFCE7),
               ],
             );
+      badgeGradient = const LinearGradient(
+        colors: [Color(0xFF22C55E), Color(0xFF16A34A)],
+      );
       borderColor =
           isDark ? const Color(0xFF166534) : const Color(0xFFBBF7D0);
       shadowColor = const Color(0xFF16A34A);
       accentColor = const Color(0xFF16A34A);
     }
+
+    final prob = item.riskResult?.probability;
 
     return Container(
       width: double.infinity,
@@ -859,24 +941,11 @@ class _RiwayatPageState extends State<RiwayatPage> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 3.5),
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: isHigh
-                                  ? const [
-                                      Color(0xFFF43F5E),
-                                      Color(0xFFE11D48),
-                                    ]
-                                  : const [
-                                      Color(0xFF22C55E),
-                                      Color(0xFF16A34A),
-                                    ],
-                            ),
+                            gradient: badgeGradient,
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color: (isHigh
-                                        ? const Color(0xFFE11D48)
-                                        : const Color(0xFF16A34A))
-                                    .withValues(alpha: 0.32),
+                                color: accentColor.withValues(alpha: 0.32),
                                 blurRadius: 5,
                                 offset: const Offset(0, 2),
                               ),
@@ -886,7 +955,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                isHigh
+                                (isHigh || isModerate)
                                     ? Icons.warning_amber_rounded
                                     : Icons.check_circle_rounded,
                                 size: 12,
@@ -967,7 +1036,9 @@ class _RiwayatPageState extends State<RiwayatPage> {
                                   const SizedBox(width: 4),
                                   Expanded(
                                     child: Text(
-                                      'Evaluasi 11 Parameter Klinis Kardiovaskular',
+                                      prob != null
+                                          ? 'Skor Estimasi Model: ${(prob * 100).toStringAsFixed(1)}%'
+                                          : 'Evaluasi 11 Parameter Klinis Kardiovaskular',
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         color: isDark
@@ -1045,8 +1116,103 @@ class _RiwayatPageState extends State<RiwayatPage> {
     );
   }
 
+  // WIDGET HELPER: ERROR STATE
+  Widget _buildLoadErrorState(String message, bool isDark) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF2E151A)
+                    : const Color(0xFFFFF1F2),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.cloud_off_rounded,
+                size: 34,
+                color: Color(0xFFEF4444),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Gagal Memuat Riwayat',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: isDark
+                    ? const Color(0xFF94A3B8)
+                    : const Color(0xFF64748B),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () =>
+                  RiwayatService().ensureLoadedForCurrentUser(forceRefresh: true),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Coba Lagi'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryTeal,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // WIDGET HELPER: EMPTY STATE
-  Widget _buildEmptyState(bool isDark) {
+  Widget _buildEmptyState(bool isDark, {required bool hasAnyHistory}) {
+    final String title;
+    final String subtitle;
+
+    if (!hasAnyHistory) {
+      title = tr('Belum Ada Riwayat Skrining', 'No Screening History Yet');
+      subtitle = tr(
+        'Anda belum memiliki riwayat skrining atau konsultasi. Hasil skrining Anda akan otomatis tersimpan dan muncul di sini.',
+        'You have no screening or consultation history yet. Your screening results will automatically appear here.',
+      );
+    } else if (_selectedFilterIndex == 1) {
+      title = tr('Belum Ada Riwayat Skrining', 'No Screening History Yet');
+      subtitle = tr(
+        'Belum ada hasil skrining jantung yang tersimpan untuk akun Anda.',
+        'No heart screening records saved for your account yet.',
+      );
+    } else if (_selectedFilterIndex == 2) {
+      title = tr(
+        'Belum Ada Riwayat Konsultasi',
+        'No Consultation History Yet',
+      );
+      subtitle = tr(
+        'Belum ada riwayat konsultasi dokter pada akun Anda.',
+        'No doctor consultation records found for your account yet.',
+      );
+    } else {
+      title = tr('Belum Ada Riwayat', 'No History Yet');
+      subtitle = tr(
+        'Tidak ada catatan riwayat untuk kategori yang dipilih.',
+        'No history records found for the selected category.',
+      );
+    }
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -1070,7 +1236,8 @@ class _RiwayatPageState extends State<RiwayatPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              tr('Belum Ada Riwayat', 'No History Yet'),
+              title,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -1079,7 +1246,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              tr('Tidak ada catatan riwayat untuk kategori yang dipilih.', 'No history records found for the selected category.'),
+              subtitle,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12.5,
@@ -1088,21 +1255,49 @@ class _RiwayatPageState extends State<RiwayatPage> {
                     : const Color(0xFF64748B),
               ),
             ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  _selectedFilterIndex = 0;
-                });
-              },
-              child: Text(
-                tr('Tampilkan Semua', 'Show All'),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: primaryTeal,
+            const SizedBox(height: 18),
+            if (hasAnyHistory && _selectedFilterIndex != 0)
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _selectedFilterIndex = 0;
+                  });
+                },
+                child: Text(
+                  tr('Tampilkan Semua', 'Show All'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: primaryTeal,
+                  ),
+                ),
+              )
+            else
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ScreeningIntroPage(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.favorite_rounded, size: 18),
+                label: Text(
+                  tr('Mulai Skrining Sekarang', 'Start Screening Now'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryTeal,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 11,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

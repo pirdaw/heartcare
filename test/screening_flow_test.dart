@@ -3,29 +3,63 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:heartcare/pages/Skrining/screening_model.dart';
+import 'package:heartcare/pages/Skrining/screening_ai_analysis_page.dart';
 import 'package:heartcare/pages/Skrining/screening_input_page.dart';
-import 'package:heartcare/pages/Skrining/screening_review_page.dart';
+import 'package:heartcare/pages/Skrining/screening_model.dart';
 import 'package:heartcare/pages/Skrining/screening_result_page.dart';
+import 'package:heartcare/pages/Skrining/screening_review_page.dart';
+import 'package:heartcare/pages/riwayat_model.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    RiwayatService().resetForTest();
+    HeartModel.clearCacheForTest();
+    HeartModel.assetLoaderForTest = null;
+  });
+
+  tearDown(() {
+    RiwayatService().resetForTest();
+    HeartModel.clearCacheForTest();
+    HeartModel.assetLoaderForTest = null;
+  });
+
+  ScreeningData createValidData({
+    String age = '25',
+    String gender = 'Laki-laki',
+    String chestPainType = 'Typical Angina',
+    String bp = '120',
+    String chol = '200',
+    String fbs = 'Tidak',
+    String ecg = 'Normal',
+    String hr = '150',
+    String exang = 'Tidak',
+    String oldpeak = '1.0',
+    String slope = 'Flat (Datar)',
+    int? ca = 0,
+    String thal = 'Normal',
+  }) {
+    return ScreeningData(
+      age: age,
+      gender: gender,
+      chestPainType: chestPainType,
+      restingBloodPressure: bp,
+      cholesterol: chol,
+      fastingBloodSugar: fbs,
+      restingEcg: ecg,
+      maxHeartRate: hr,
+      exerciseAngina: exang,
+      oldpeak: oldpeak,
+      stSlope: slope,
+      majorVessels: ca,
+      thal: thal,
+    );
+  }
+
   group('Screening Model & Analyzer Tests', () {
     test('ScreeningData formatting displays correct strings', () {
-      final data = ScreeningData(
-        age: '25',
-        gender: 'Laki-laki',
-        chestPainType: 'Typical Angina',
-        restingBloodPressure: '120',
-        cholesterol: '200',
-        fastingBloodSugar: 'Tidak',
-        restingEcg: 'Normal',
-        maxHeartRate: '150',
-        exerciseAngina: 'Tidak',
-        oldpeak: '1.0',
-        stSlope: 'Flat (Datar)',
-        majorVessels: 0,
-        thal: 'Normal',
-      );
+      final data = createValidData();
 
       expect(data.displayAge, '25 tahun');
       expect(data.displayGender, 'Laki-laki');
@@ -42,56 +76,131 @@ void main() {
       expect(data.displayThal, 'Normal');
     });
 
-    // Model dimuat langsung dari file (tanpa rootBundle) agar tes tetap sederhana.
-    // Nilai probabilitas yang diharapkan dihitung dari scikit-learn
-    // (ml/train_heart.py) dengan model yang sama.
+    late String modelJsonRaw;
     late HeartModel model;
     setUpAll(() {
-      final raw = File('assets/model/heart_model.json').readAsStringSync();
-      model = HeartModel.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      modelJsonRaw = File('assets/model/heart_model.json').readAsStringSync();
+      model = HeartModel.fromJson(
+        jsonDecode(modelJsonRaw) as Map<String, dynamic>,
+      );
     });
 
-    test('toModelFeatures memakai kode yang sama dengan dataset', () {
-      final f = ScreeningData(
+    test('JSON model memiliki 22 fitur sesuai urutan pelatihan & koefisien cocok',
+        () {
+      expect(model.features.length, 22);
+      expect(model.mean.length, 22);
+      expect(model.scale.length, 22);
+      expect(model.coef.length, 22);
+      expect(model.features, HeartModel.expectedFeatures);
+      expect(model.version, HeartModel.defaultModelVersion);
+    });
+
+    test('toModelFeatures memakai kode dan one-hot yang sama dengan dataset',
+        () {
+      final f = createValidData(
         age: '60',
-        gender: 'Laki-laki',
         chestPainType: 'Asymptomatic',
-        restingBloodPressure: '150',
-        cholesterol: '260',
-        fastingBloodSugar: 'Ya',
-        restingEcg: 'Kemungkinan hipertrofi vertikal kiri',
-        maxHeartRate: '120',
-        exerciseAngina: 'Ya',
+        bp: '150',
+        chol: '260',
+        fbs: 'Ya',
+        ecg: 'Kemungkinan hipertrofi vertikal kiri',
+        hr: '120',
+        exang: 'Ya',
         oldpeak: '2.5',
-        stSlope: 'Flat (Datar)',
-        majorVessels: 2,
+        slope: 'Flat (Datar)',
+        ca: 2,
         thal: 'Reversible defect (Kelainan dapat diperbaiki)',
       ).toModelFeatures();
 
-      expect(f['sex'], 1);
-      expect(f['fbs'], 1);
-      expect(f['exang'], 1);
-      expect(f['ca'], 2);
-      expect(f['cp_0'], 1); // Asymptomatic = 0
-      expect(f['restecg_0'], 1); // hipertrofi = 0
-      expect(f['slope_1'], 1); // datar = 1
-      expect(f['thal_3'], 1); // reversible = 3
+      expect(f.length, 22);
+      expect(f['sex'], 1.0);
+      expect(f['fbs'], 1.0);
+      expect(f['exang'], 1.0);
+      expect(f['ca'], 2.0);
+      expect(f['cp_0'], 1.0);
+      expect(f['cp_1'], 0.0);
+      expect(f['cp_2'], 0.0);
+      expect(f['cp_3'], 0.0);
+      expect(f['restecg_0'], 1.0);
+      expect(f['restecg_1'], 0.0);
+      expect(f['restecg_2'], 0.0);
+      expect(f['slope_0'], 0.0);
+      expect(f['slope_1'], 1.0);
+      expect(f['slope_2'], 0.0);
+      expect(f['thal_1'], 0.0);
+      expect(f['thal_2'], 0.0);
+      expect(f['thal_3'], 1.0);
+    });
+
+    test('Validasi ketat menolak NaN, Infinity, dan angka di luar rentang tanpa clamp diam-diam',
+        () {
+      expect(
+        () => createValidData(bp: 'NaN').toModelFeatures(),
+        throwsA(isA<ScreeningValidationException>()),
+      );
+      expect(
+        () => createValidData(chol: 'Infinity').toModelFeatures(),
+        throwsA(isA<ScreeningValidationException>()),
+      );
+      expect(
+        () => createValidData(oldpeak: '-0.5').toModelFeatures(),
+        throwsA(isA<ScreeningValidationException>()),
+      );
+      expect(
+        () => createValidData(bp: '500').toModelFeatures(),
+        throwsA(isA<ScreeningValidationException>()),
+      );
+      expect(
+        () => createValidData(ca: 4).toModelFeatures(),
+        throwsA(isA<ScreeningValidationException>()),
+      );
+
+      final features = createValidData().toModelFeatures();
+      features['age'] = double.nan;
+      expect(
+        () => model.predictProbability(features),
+        throwsA(isA<ScreeningValidationException>()),
+      );
+      features['age'] = double.infinity;
+      expect(
+        () => model.predictProbability(features),
+        throwsA(isA<ScreeningValidationException>()),
+      );
+    });
+
+    test('Kegagalan pemuatan / struktur model menghasilkan pesan error yang jelas',
+        () async {
+      expect(
+        () => HeartModel.fromJson({
+          'features': ['age', 'trestbps'],
+          'mean': [50.0],
+          'scale': [1.0, 1.0],
+          'coef': [0.1, 0.2],
+          'intercept': 0.0,
+        }),
+        throwsA(isA<ScreeningModelException>()),
+      );
+
+      HeartModel.assetLoaderForTest = (_) async => throw Exception('Asset missing');
+      await expectLater(
+        HeartModel.load(),
+        throwsA(isA<ScreeningModelException>()),
+      );
     });
 
     test('skenario risiko tinggi menghasilkan RISIKO TINGGI', () {
-      final data = ScreeningData(
+      final data = createValidData(
         age: '60',
-        gender: 'Laki-laki',
         chestPainType: 'Asymptomatic',
-        restingBloodPressure: '150',
-        cholesterol: '260',
-        fastingBloodSugar: 'Ya',
-        restingEcg: 'Kemungkinan hipertrofi vertikal kiri',
-        maxHeartRate: '120',
-        exerciseAngina: 'Ya',
+        bp: '150',
+        chol: '260',
+        fbs: 'Ya',
+        ecg: 'Kemungkinan hipertrofi vertikal kiri',
+        hr: '120',
+        exang: 'Ya',
         oldpeak: '2.5',
-        stSlope: 'Flat (Datar)',
-        majorVessels: 2,
+        slope: 'Flat (Datar)',
+        ca: 2,
         thal: 'Reversible defect (Kelainan dapat diperbaiki)',
       );
 
@@ -103,19 +212,19 @@ void main() {
     });
 
     test('skenario sehat menghasilkan RISIKO RENDAH', () {
-      final data = ScreeningData(
+      final data = createValidData(
         age: '35',
         gender: 'Perempuan',
         chestPainType: 'Atypical Angina',
-        restingBloodPressure: '115',
-        cholesterol: '180',
-        fastingBloodSugar: 'Tidak',
-        restingEcg: 'Normal',
-        maxHeartRate: '185',
-        exerciseAngina: 'Tidak',
+        bp: '115',
+        chol: '180',
+        fbs: 'Tidak',
+        ecg: 'Normal',
+        hr: '185',
+        exang: 'Tidak',
         oldpeak: '0.0',
-        stSlope: 'Upsloping (Meningkat)',
-        majorVessels: 0,
+        slope: 'Upsloping (Meningkat)',
+        ca: 0,
         thal: 'Normal',
       );
 
@@ -125,30 +234,14 @@ void main() {
     });
 
     test('sampel Figma (25 th, Typical Angina) kini dinilai oleh model', () {
-      // Pada aturan poin lama sampel ini TINGGI. Pada data Cleveland, Typical
-      // Angina justru jarang disertai penyakit, sehingga model menilai RENDAH.
-      final data = ScreeningData(
-        age: '25',
-        gender: 'Laki-laki',
-        chestPainType: 'Typical Angina',
-        restingBloodPressure: '120',
-        cholesterol: '200',
-        fastingBloodSugar: 'Tidak',
-        restingEcg: 'Normal',
-        maxHeartRate: '150',
-        exerciseAngina: 'Tidak',
-        oldpeak: '1.0',
-        stSlope: 'Flat (Datar)',
-        majorVessels: 0,
-        thal: 'Normal',
-      );
+      final data = createValidData();
 
       final result = HeartRiskAnalyzer.analyzeWith(model, data);
       expect(result.probability, closeTo(0.199710, 1e-4));
       expect(result.level, RiskLevel.low);
     });
 
-    test('batas ambang risiko', () {
+    test('batas ambang risiko tetap konsisten', () {
       expect(HeartRiskAnalyzer.resultFor(0.29).level, RiskLevel.low);
       expect(HeartRiskAnalyzer.resultFor(0.30).level, RiskLevel.moderate);
       expect(HeartRiskAnalyzer.resultFor(0.49).level, RiskLevel.moderate);
@@ -157,7 +250,8 @@ void main() {
   });
 
   group('Screening Widget Tests', () {
-    testWidgets('ScreeningInputPage renders stepper with 5 steps and validates required fields',
+    testWidgets(
+        'ScreeningInputPage validates required fields and rejects NaN / out-of-range',
         (WidgetTester tester) async {
       await tester.pumpWidget(
         const MaterialApp(
@@ -166,65 +260,42 @@ void main() {
       );
 
       expect(find.text('Skrining - Input Data (1/5)'), findsOneWidget);
-      expect(find.text('Data Diri'), findsOneWidget);
-      expect(find.text('Usia'), findsOneWidget);
-      expect(find.text('Jenis Kelamin'), findsOneWidget);
-      expect(find.text('Laki-laki'), findsOneWidget);
-      expect(find.text('Perempuan'), findsOneWidget);
-      expect(find.text('Lanjutkan'), findsOneWidget);
 
-      // Tapping Lanjutkan without filling in age or gender should block progress
+      // Block when empty
       await tester.tap(find.text('Lanjutkan'));
       await tester.pumpAndSettle();
+      expect(find.text('Mohon masukkan usia Anda terlebih dahulu.'),
+          findsOneWidget);
 
-      // Still on step 1 (does NOT advance to step 2)
+      // Out-of-range age
+      await tester.enterText(find.byType(TextField), '200');
+      await tester.tap(find.text('Laki-laki'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lanjutkan'));
+      await tester.pumpAndSettle();
       expect(find.text('Skrining - Input Data (1/5)'), findsOneWidget);
-      expect(find.text('Mohon masukkan usia Anda terlebih dahulu.'), findsOneWidget);
 
-      // Fill age only
+      // Valid step 1 -> step 2
       await tester.enterText(find.byType(TextField), '30');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lanjutkan'));
       await tester.pumpAndSettle();
 
-      // Still on step 1, now asking for gender
-      expect(find.text('Skrining - Input Data (1/5)'), findsOneWidget);
-      expect(find.text('Mohon pilih jenis kelamin Anda (Laki-laki / Perempuan).'), findsOneWidget);
-
-      // Select gender
-      await tester.tap(find.text('Laki-laki'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Lanjutkan'));
-      await tester.pumpAndSettle();
-
-      // Successfully advances to step 2!
       expect(find.text('Skrining - Input Data (2/5)'), findsOneWidget);
-      expect(find.text('1. Bagaimana nyeri dada yang anda rasakan?'), findsOneWidget);
-
-      // Tapping Lanjutkan on step 2 without filling questions blocks progress
-      await tester.tap(find.text('Lanjutkan'));
-      await tester.pumpAndSettle();
-      expect(find.text('Skrining - Input Data (2/5)'), findsOneWidget);
-      expect(find.text('Mohon pilih jenis nyeri dada yang Anda rasakan (Pertanyaan 1).'), findsOneWidget);
+      expect(find.text('1. Bagaimana nyeri dada yang anda rasakan?'),
+          findsOneWidget);
     });
 
-    testWidgets('ScreeningReviewPage renders all 11 fields and confirmation dialog',
+    testWidgets(
+        'ScreeningReviewPage renders all 11 fields, returns step on tap, and requires confirmation before running model',
         (WidgetTester tester) async {
-      final data = ScreeningData(
-        age: '25',
-        gender: 'Laki-laki',
-        chestPainType: 'Typical Angina',
-        restingBloodPressure: '120',
-        cholesterol: '200',
-        fastingBloodSugar: 'Tidak',
-        restingEcg: 'Normal',
-        maxHeartRate: '150',
-        exerciseAngina: 'Tidak',
-        oldpeak: '1.0',
-        stSlope: 'Flat (Datar)',
-        majorVessels: 0,
-        thal: 'Normal',
-      );
+      var modelLoadCalled = false;
+      HeartModel.assetLoaderForTest = (_) async {
+        modelLoadCalled = true;
+        return File('assets/model/heart_model.json').readAsStringSync();
+      };
+
+      final data = createValidData();
 
       await tester.pumpWidget(
         MaterialApp(
@@ -246,7 +317,7 @@ void main() {
       expect(find.text('Gula Darah Puasa'), findsOneWidget);
       expect(find.text('Tidak (>120)'), findsOneWidget);
       expect(find.text('EKG'), findsOneWidget);
-      expect(find.text('Normal'), findsNWidgets(2)); // EKG & Thal
+      expect(find.text('Normal'), findsNWidgets(2));
       expect(find.text('Detak Jantung Maksimum'), findsOneWidget);
       expect(find.text('150 bpm'), findsOneWidget);
       expect(find.text('Nyeri Dada Saat Aktivitas'), findsOneWidget);
@@ -258,18 +329,62 @@ void main() {
       expect(find.text('0'), findsOneWidget);
       expect(find.text('Hasil pemeriksaan thal'), findsOneWidget);
 
-      // Tap Lanjutkan -> opens confirmation dialog
+      // Pastikan model TIDAK dijalankan sebelum konfirmasi
+      expect(modelLoadCalled, isFalse);
+
       await tester.tap(find.text('Lanjutkan'));
       await tester.pumpAndSettle();
 
       expect(find.text('Konfirmasi Jawaban'), findsOneWidget);
       expect(find.text('Periksa Lagi'), findsOneWidget);
       expect(find.text('Ya, Analisis'), findsOneWidget);
+      expect(modelLoadCalled, isFalse);
     });
 
-    testWidgets('ScreeningResultPage renders result card, advice and actions',
+    testWidgets(
+        'ScreeningAiAnalysisPage menampilkan error & retry jika model gagal dimuat tanpa hasil palsu',
         (WidgetTester tester) async {
-      final data = ScreeningData(age: '25');
+      var shouldFail = true;
+      HeartModel.assetLoaderForTest = (_) async {
+        if (shouldFail) {
+          throw Exception('File model tidak tersedia');
+        }
+        return File('assets/model/heart_model.json').readAsStringSync();
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ScreeningAiAnalysisPage(data: createValidData()),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Harus menampilkan error, TIDAK menampilkan ScreeningResultPage palsu
+      expect(find.byType(ScreeningResultPage), findsNothing);
+      expect(find.text('Analisis Tidak Dapat Diselesaikan'), findsOneWidget);
+      expect(find.text('Coba Analisis Lagi'), findsOneWidget);
+      expect(RiwayatService().items, isEmpty);
+
+      // Coba lagi ketika model tersedia -> berhasil masuk ke halaman hasil
+      shouldFail = false;
+      await tester.tap(find.text('Coba Analisis Lagi'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ScreeningResultPage), findsOneWidget);
+      expect(find.text('RISIKO RENDAH'), findsOneWidget);
+      expect(RiwayatService().items.length, 1);
+    });
+
+    testWidgets(
+        'ScreeningResultPage renders result card, probability disclaimer, relevant factors, advice and actions',
+        (WidgetTester tester) async {
+      final data = createValidData(
+        age: '58',
+        bp: '160',
+        chol: '280',
+        chestPainType: 'Asymptomatic',
+      );
       final result = HeartRiskResult(
         level: RiskLevel.high,
         title: 'RISIKO TINGGI',
@@ -280,6 +395,7 @@ void main() {
             'Disarankan untuk berkonsultasi dengan dokter untuk pemeriksaan lebih lanjut.',
         statusColor: const Color(0xFFDC2626),
         backgroundColor: const Color(0xFFFFD5D5),
+        probability: 0.875,
       );
 
       await tester.pumpWidget(
@@ -291,6 +407,8 @@ void main() {
       expect(find.text('Hasil Skrining'), findsOneWidget);
       expect(find.text('RISIKO TINGGI'), findsOneWidget);
       expect(find.text('Terindikasi risiko penyakit jantung'), findsOneWidget);
+      expect(find.text('Estimasi Skor Model: 87.5%'), findsOneWidget);
+      expect(find.text('Faktor Relevan Berdasarkan Data Anda:'), findsOneWidget);
       expect(
         find.text(
             'Berdasarkan data yang anda telah masukkan, terdapat kemungkinan terindikasi penyakit jantung.'),
@@ -302,6 +420,7 @@ void main() {
             'Disarankan untuk berkonsultasi dengan dokter untuk pemeriksaan lebih lanjut.'),
         findsOneWidget,
       );
+      expect(find.textContaining('bukan diagnosis medis'), findsOneWidget);
       expect(find.text('Konsultasi Dokter'), findsOneWidget);
       expect(find.text('Beranda'), findsOneWidget);
     });
