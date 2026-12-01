@@ -171,23 +171,23 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
       return;
     }
 
-    final confirm = await CustomConfirmationDialog.show(
-      context,
-      title: 'Arsipkan Artikel Edukasi',
-      message:
-          'Artikel "${article.title}" akan diarsipkan dan ditarik dari dashboard pasien. Anda tetap dapat mengaktifkannya kembali kapan saja.',
-      confirmLabel: 'Ya, Arsipkan',
-      cancelLabel: 'Batal',
-      isDanger: false,
-      icon: Icons.archive_rounded,
-    );
-
-    if (confirm != true || !mounted) {
-      return;
-    }
-
     _isMutating = true;
     try {
+      final confirm = await CustomConfirmationDialog.show(
+        context,
+        title: 'Arsipkan Artikel Edukasi',
+        message:
+            'Artikel "${article.title}" akan diarsipkan dan ditarik dari dashboard pasien. Artikel yang diarsipkan tidak dapat dikembalikan ke draf atau diterbitkan kembali, namun masih dapat disunting atau dihapus permanen.',
+        confirmLabel: 'Ya, Arsipkan',
+        cancelLabel: 'Batal',
+        isDanger: false,
+        icon: Icons.archive_rounded,
+      );
+
+      if (confirm != true || !mounted) {
+        return;
+      }
+
       await ArticleService.instance.archiveArticle(article.id);
       if (!mounted) return;
       await _loadArticles();
@@ -300,11 +300,9 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
 
     final filterCounts = {
       'Semua': _allArticles.length,
-      'Diterbitkan':
-          _allArticles.where((a) => a.status == 'published').length,
+      'Diterbitkan': _allArticles.where((a) => a.status == 'published').length,
       'Draf': _allArticles.where((a) => a.status == 'draft').length,
-      'Diarsipkan':
-          _allArticles.where((a) => a.status == 'archived').length,
+      'Diarsipkan': _allArticles.where((a) => a.status == 'archived').length,
     };
 
     return Scaffold(
@@ -392,9 +390,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
             const SizedBox(height: 16),
 
             // Content Area: Loading / Error / Empty / Success List
-            Expanded(
-              child: _buildContent(filteredArticles),
-            ),
+            Expanded(child: _buildContent(filteredArticles)),
           ],
         ),
       ),
@@ -437,10 +433,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
           SizedBox(height: 16),
           Text(
             'Memuat katalog artikel edukasi...',
-            style: TextStyle(
-              fontSize: 13.5,
-              color: Color(0xFF94A3B8),
-            ),
+            style: TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
           ),
         ],
       ),
@@ -482,10 +475,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
             const SizedBox(height: 8),
             Text(
               _errorMessage ?? 'Terjadi kesalahan pada layanan artikel.',
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: Color(0xFF94A3B8),
-              ),
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
               textAlign: TextAlign.center,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
@@ -553,9 +543,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
               onPressed: () async {
                 await Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => const CreateArticlePage(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const CreateArticlePage()),
                 );
                 _loadArticles();
               },

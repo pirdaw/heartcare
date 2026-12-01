@@ -176,7 +176,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
         ),
         actions: [
           TextButton.icon(
-            onPressed: _openPreview,
+            onPressed: _isSaving ? null : _openPreview,
             icon: const Icon(
               Icons.remove_red_eye_outlined,
               size: 16,
@@ -461,8 +461,9 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed:
-                            _isSaving ? null : () => _saveArticle(status: 'draft'),
+                        onPressed: _isSaving
+                            ? null
+                            : () => _saveArticle(status: 'draft'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFFF59E0B),
                           side: const BorderSide(color: Color(0xFFF59E0B)),

@@ -22,10 +22,7 @@ class _FakeAdminUser extends Fake implements User {
   @override
   final String? displayName;
 
-  _FakeAdminUser({
-    required this.uid,
-    this.displayName,
-  });
+  _FakeAdminUser({required this.uid, this.displayName});
 }
 
 class _ErrorArticleService implements ArticleService {
@@ -214,7 +211,9 @@ void main() {
 
         // Artikel draft TIDAK terlihat oleh endpoint pasien, tetapi terlihat di katalog Admin
         final patientList = await mockService.getPublishedArticles();
-        final patientDetail = await mockService.getPublishedArticleById(savedId);
+        final patientDetail = await mockService.getPublishedArticleById(
+          savedId,
+        );
         final adminList = await mockService.getAllArticlesForAdmin();
 
         expect(patientList, isEmpty);
@@ -275,7 +274,7 @@ void main() {
     );
 
     testWidgets(
-      '4. Write guard production (isWriteEnabled = false) mencegah write dan menampilkan feedback aman',
+      '4. Penjaga tulis uji (isWriteEnabled = false) dan akses non-admin ditolak dengan feedback aman',
       (tester) async {
         tester.view.physicalSize = const Size(450, 950);
         tester.view.devicePixelRatio = 1.0;
@@ -284,9 +283,15 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        // Gunakan instance production default (isWriteEnabled == false)
+        // Production instance write-enabled, dilindungi verifikasi Custom Claims admin
         ArticleService.mockInstance = null;
-        expect(ArticleService.instance.isWriteEnabled, isFalse);
+        expect(ArticleService.instance.isWriteEnabled, isTrue);
+
+        // Gunakan instance uji dengan isWriteEnabled = false untuk verifikasi error snackbar UI
+        ArticleService.mockInstance = ArticleService.test(
+          isWriteEnabled: false,
+          mockStore: <String, Map<String, dynamic>>{},
+        );
 
         AuthService.mockCurrentUser = _FakeAdminUser(
           uid: 'uid_admin_prod_guard',
@@ -309,7 +314,7 @@ void main() {
         // Halaman tetap terbuka (tidak pop) dan pesan guard ditampilkan
         expect(find.byType(CreateArticlePage), findsOneWidget);
         expect(
-          find.textContaining('dinonaktifkan pada Stage 3C-1'),
+          find.textContaining('dinonaktifkan pada instance pengujian'),
           findsOneWidget,
         );
       },
@@ -541,7 +546,9 @@ void main() {
 
         expect(find.byType(EditArticlePage), findsOneWidget);
         expect(
-          find.textContaining('dinonaktifkan pada Stage 3C-1'),
+          find.textContaining(
+            'Operasi tulis untuk layanan artikel dinonaktifkan pada instance pengujian ini.',
+          ),
           findsOneWidget,
         );
         // Data pada store tidak berubah
@@ -603,565 +610,700 @@ void main() {
     );
   });
 
-  group('STAGE 3C-3.2.1: PublishedAt & Metadata Integrity Regression Tests', () {
-    testWidgets(
-      '10. Artikel baru yang langsung diterbitkan melalui tombol Terbitkan memperoleh publishedAt pertama',
-      (tester) async {
-        tester.view.physicalSize = const Size(450, 950);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
+  group(
+    'STAGE 3C-3.2.1: PublishedAt & Metadata Integrity Regression Tests',
+    () {
+      testWidgets(
+        '10. Artikel baru yang langsung diterbitkan melalui tombol Terbitkan memperoleh publishedAt pertama',
+        (tester) async {
+          tester.view.physicalSize = const Size(450, 950);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
 
-        final beforeSave = DateTime.now();
-        final mockStore = <String, Map<String, dynamic>>{};
-        ArticleService.mockInstance = ArticleService.test(
-          isWriteEnabled: true,
-          mockStore: mockStore,
-        );
-        AuthService.mockCurrentUser = _FakeAdminUser(
-          uid: 'uid_direct_pub',
-          displayName: 'dr. Direct, Sp.JP',
-        );
+          final beforeSave = DateTime.now();
+          final mockStore = <String, Map<String, dynamic>>{};
+          ArticleService.mockInstance = ArticleService.test(
+            isWriteEnabled: true,
+            mockStore: mockStore,
+          );
+          AuthService.mockCurrentUser = _FakeAdminUser(
+            uid: 'uid_direct_pub',
+            displayName: 'dr. Direct, Sp.JP',
+          );
 
-        await tester.pumpWidget(buildTestable(const CreateArticlePage()));
-        await tester.pumpAndSettle();
+          await tester.pumpWidget(buildTestable(const CreateArticlePage()));
+          await tester.pumpAndSettle();
 
-        final fields = find.byType(TextFormField);
-        await tester.enterText(fields.at(0), 'Edukasi Terbit Langsung');
-        await tester.enterText(fields.at(3), 'Ringkasan terbit langsung.');
-        await tester.enterText(fields.at(4), 'Konten lengkap terbit langsung.');
+          final fields = find.byType(TextFormField);
+          await tester.enterText(fields.at(0), 'Edukasi Terbit Langsung');
+          await tester.enterText(fields.at(3), 'Ringkasan terbit langsung.');
+          await tester.enterText(
+            fields.at(4),
+            'Konten lengkap terbit langsung.',
+          );
 
-        final publishBtn = find.text('Terbitkan');
-        await tester.ensureVisible(publishBtn);
-        await tester.tap(publishBtn);
-        await tester.pumpAndSettle();
+          final publishBtn = find.text('Terbitkan');
+          await tester.ensureVisible(publishBtn);
+          await tester.tap(publishBtn);
+          await tester.pumpAndSettle();
 
-        final afterSave = DateTime.now();
-        expect(mockStore.length, 1);
+          final afterSave = DateTime.now();
+          expect(mockStore.length, 1);
 
-        final saved = mockStore.values.single;
-        expect(saved['status'], 'published');
-        final createdAt = (saved['createdAt'] as Timestamp).toDate();
-        final publishedAt = (saved['publishedAt'] as Timestamp).toDate();
-        final updatedAt = (saved['updatedAt'] as Timestamp).toDate();
+          final saved = mockStore.values.single;
+          expect(saved['status'], 'published');
+          final createdAt = (saved['createdAt'] as Timestamp).toDate();
+          final publishedAt = (saved['publishedAt'] as Timestamp).toDate();
+          final updatedAt = (saved['updatedAt'] as Timestamp).toDate();
 
-        expect(
-          !publishedAt.isBefore(beforeSave) && !publishedAt.isAfter(afterSave),
-          isTrue,
-        );
-        expect(publishedAt, equals(createdAt));
-        expect(updatedAt, equals(createdAt));
-      },
-    );
+          expect(
+            !publishedAt.isBefore(beforeSave) &&
+                !publishedAt.isAfter(afterSave),
+            isTrue,
+          );
+          expect(publishedAt, equals(createdAt));
+          expect(updatedAt, equals(createdAt));
+        },
+      );
 
-    testWidgets(
-      '11. Artikel yang sudah published dan hanya diedit mempertahankan publishedAt asli & memperbarui updatedAt',
-      (tester) async {
-        tester.view.physicalSize = const Size(450, 950);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
+      testWidgets(
+        '11. Artikel yang sudah published dan hanya diedit mempertahankan publishedAt asli & memperbarui updatedAt',
+        (tester) async {
+          tester.view.physicalSize = const Size(450, 950);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
 
-        final originalCreatedAt = DateTime(2026, 5, 10, 8, 0);
-        final originalPublishedAt = DateTime(2026, 5, 12, 10, 30);
-        final originalUpdatedAt = DateTime(2026, 5, 12, 10, 30);
+          final originalCreatedAt = DateTime(2026, 5, 10, 8, 0);
+          final originalPublishedAt = DateTime(2026, 5, 12, 10, 30);
+          final originalUpdatedAt = DateTime(2026, 5, 12, 10, 30);
 
-        final mockStore = <String, Map<String, dynamic>>{
-          'art_pub_keep_001': {
-            'title': 'Judul Terbit Awal',
-            'category': 'Penyakit Jantung',
-            'summary': 'Ringkasan awal terbit.',
-            'content': 'Konten awal terbit.',
-            'imageUrl': 'assets/images/jantung_koroner_edukasi.jpg',
-            'readDuration': 6,
-            'status': 'published',
-            'authorName': 'dr. Author Asli, Sp.JP',
-            'authorUid': 'uid_author_asli',
-            'dateFormatted': '12 Mei 2026',
-            'createdAt': Timestamp.fromDate(originalCreatedAt),
-            'publishedAt': Timestamp.fromDate(originalPublishedAt),
-            'updatedAt': Timestamp.fromDate(originalUpdatedAt),
-          },
-        };
+          final mockStore = <String, Map<String, dynamic>>{
+            'art_pub_keep_001': {
+              'title': 'Judul Terbit Awal',
+              'category': 'Penyakit Jantung',
+              'summary': 'Ringkasan awal terbit.',
+              'content': 'Konten awal terbit.',
+              'imageUrl': 'assets/images/jantung_koroner_edukasi.jpg',
+              'readDuration': 6,
+              'status': 'published',
+              'authorName': 'dr. Author Asli, Sp.JP',
+              'authorUid': 'uid_author_asli',
+              'dateFormatted': '12 Mei 2026',
+              'createdAt': Timestamp.fromDate(originalCreatedAt),
+              'publishedAt': Timestamp.fromDate(originalPublishedAt),
+              'updatedAt': Timestamp.fromDate(originalUpdatedAt),
+            },
+          };
 
-        ArticleService.mockInstance = ArticleService.test(
-          isWriteEnabled: true,
-          mockStore: mockStore,
-        );
+          ArticleService.mockInstance = ArticleService.test(
+            isWriteEnabled: true,
+            mockStore: mockStore,
+          );
 
-        await tester.pumpWidget(
-          buildTestable(const EditArticlePage(articleId: 'art_pub_keep_001')),
-        );
-        await tester.pumpAndSettle();
+          await tester.pumpWidget(
+            buildTestable(const EditArticlePage(articleId: 'art_pub_keep_001')),
+          );
+          await tester.pumpAndSettle();
 
-        // Edit judul tanpa mengubah status (tetap published)
-        await tester.enterText(
-          find.byType(TextFormField).first,
-          'Judul Terbit Revisi Minor',
-        );
+          // Edit judul tanpa mengubah status (tetap published)
+          await tester.enterText(
+            find.byType(TextFormField).first,
+            'Judul Terbit Revisi Minor',
+          );
 
-        final saveBtn = find.text('Simpan Perubahan');
-        await tester.ensureVisible(saveBtn);
-        await tester.tap(saveBtn);
-        await tester.pumpAndSettle();
+          final saveBtn = find.text('Simpan Perubahan');
+          await tester.ensureVisible(saveBtn);
+          await tester.tap(saveBtn);
+          await tester.pumpAndSettle();
 
-        expect(mockStore.keys.single, 'art_pub_keep_001');
-        final updated = mockStore['art_pub_keep_001']!;
-        expect(updated['title'], 'Judul Terbit Revisi Minor');
-        expect(updated['status'], 'published');
-        expect(
-          (updated['publishedAt'] as Timestamp).toDate(),
-          equals(originalPublishedAt),
-        );
-        expect(
-          (updated['createdAt'] as Timestamp).toDate(),
-          equals(originalCreatedAt),
-        );
-        expect(
-          (updated['updatedAt'] as Timestamp).toDate().isAfter(
-            originalUpdatedAt,
-          ),
-          isTrue,
-        );
-        expect(updated['authorUid'], 'uid_author_asli');
-        expect(updated['authorName'], 'dr. Author Asli, Sp.JP');
-      },
-    );
-
-    testWidgets(
-      '12. Artikel published yang diarsipkan via ArticleService mempertahankan riwayat publishedAt dan tidak bisa diarsipkan lewat dropdown Edit',
-      (tester) async {
-        tester.view.physicalSize = const Size(450, 950);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
-
-        final originalCreatedAt = DateTime(2026, 3, 1, 9, 0);
-        final originalPublishedAt = DateTime(2026, 3, 5, 14, 15);
-        final originalUpdatedAt = DateTime(2026, 3, 5, 14, 15);
-
-        final mockStore = <String, Map<String, dynamic>>{
-          'art_archive_history': {
-            'title': 'Artikel Untuk Arsip',
-            'category': 'Pencegahan',
-            'summary': 'Ringkasan arsip.',
-            'content': 'Konten arsip.',
-            'imageUrl': '',
-            'readDuration': 5,
-            'status': 'published',
-            'authorName': 'dr. Arsip Author, Sp.JP',
-            'authorUid': 'uid_arsip_author',
-            'dateFormatted': '05 Maret 2026',
-            'createdAt': Timestamp.fromDate(originalCreatedAt),
-            'publishedAt': Timestamp.fromDate(originalPublishedAt),
-            'updatedAt': Timestamp.fromDate(originalUpdatedAt),
-          },
-        };
-
-        final service = ArticleService.test(
-          isWriteEnabled: true,
-          mockStore: mockStore,
-        );
-        ArticleService.mockInstance = service;
-
-        await tester.pumpWidget(
-          buildTestable(const EditArticlePage(articleId: 'art_archive_history')),
-        );
-        await tester.pumpAndSettle();
-
-        // Dropdown Edit untuk published TIDAK boleh menyediakan opsi Diarsipkan (Archived)
-        final statusDropdown = find.byType(DropdownButton<String>).last;
-        await tester.ensureVisible(statusDropdown);
-        await tester.tap(statusDropdown);
-        await tester.pumpAndSettle();
-        expect(find.text('Diarsipkan (Archived)'), findsNothing);
-
-        // Tutup menu dropdown lalu arsipkan lewat ArticleService.archiveArticle()
-        await tester.tap(find.text('Diterbitkan (Published)').last);
-        await tester.pumpAndSettle();
-
-        await service.archiveArticle('art_archive_history');
-
-        final updated = mockStore['art_archive_history']!;
-        expect(updated['status'], 'archived');
-        expect(updated['publishedAt'], isA<Timestamp>());
-        expect(
-          (updated['publishedAt'] as Timestamp).toDate(),
-          equals(originalPublishedAt),
-        );
-        expect(
-          (updated['createdAt'] as Timestamp).toDate(),
-          equals(originalCreatedAt),
-        );
-        expect(
-          (updated['updatedAt'] as Timestamp).toDate().isAfter(
-            originalUpdatedAt,
-          ),
-          isTrue,
-        );
-        expect(updated['authorUid'], 'uid_arsip_author');
-        expect(updated['authorName'], 'dr. Arsip Author, Sp.JP');
-      },
-    );
-
-    testWidgets(
-      '13. Draft -> Published menetapkan publishedAt pertama, dan edit lanjutan mempertahankan publishedAt tersebut',
-      (tester) async {
-        tester.view.physicalSize = const Size(450, 950);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
-
-        final originalCreatedAt = DateTime(2026, 6, 1, 7, 0);
-        final mockStore = <String, Map<String, dynamic>>{
-          'art_lifecycle_001': {
-            'title': 'Draf Siklus Hidup',
-            'category': 'Pola Hidup',
-            'summary': 'Ringkasan draf.',
-            'content': 'Konten draf.',
-            'imageUrl': '',
-            'readDuration': 4,
-            'status': 'draft',
-            'authorName': 'dr. Lifecycle, Sp.JP',
-            'authorUid': 'uid_lifecycle',
-            'dateFormatted': '01 Juni 2026',
-            'createdAt': Timestamp.fromDate(originalCreatedAt),
-            'publishedAt': null,
-            'updatedAt': Timestamp.fromDate(originalCreatedAt),
-          },
-        };
-
-        ArticleService.mockInstance = ArticleService.test(
-          isWriteEnabled: true,
-          mockStore: mockStore,
-        );
-
-        Widget buildWithNavigatorRoute(String buttonLabel, Key pageKey) {
-          return MaterialApp(
-            theme: ThemeData.dark().copyWith(
-              scaffoldBackgroundColor: const Color(0xFF0F172A),
+          expect(mockStore.keys.single, 'art_pub_keep_001');
+          final updated = mockStore['art_pub_keep_001']!;
+          expect(updated['title'], 'Judul Terbit Revisi Minor');
+          expect(updated['status'], 'published');
+          expect(
+            (updated['publishedAt'] as Timestamp).toDate(),
+            equals(originalPublishedAt),
+          );
+          expect(
+            (updated['createdAt'] as Timestamp).toDate(),
+            equals(originalCreatedAt),
+          );
+          expect(
+            (updated['updatedAt'] as Timestamp).toDate().isAfter(
+              originalUpdatedAt,
             ),
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: Center(
-                  child: ElevatedButton(
+            isTrue,
+          );
+          expect(updated['authorUid'], 'uid_author_asli');
+          expect(updated['authorName'], 'dr. Author Asli, Sp.JP');
+        },
+      );
+
+      testWidgets(
+        '12. Artikel published yang diarsipkan via ArticleService mempertahankan riwayat publishedAt dan tidak bisa diarsipkan lewat dropdown Edit',
+        (tester) async {
+          tester.view.physicalSize = const Size(450, 950);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final originalCreatedAt = DateTime(2026, 3, 1, 9, 0);
+          final originalPublishedAt = DateTime(2026, 3, 5, 14, 15);
+          final originalUpdatedAt = DateTime(2026, 3, 5, 14, 15);
+
+          final mockStore = <String, Map<String, dynamic>>{
+            'art_archive_history': {
+              'title': 'Artikel Untuk Arsip',
+              'category': 'Pencegahan',
+              'summary': 'Ringkasan arsip.',
+              'content': 'Konten arsip.',
+              'imageUrl': '',
+              'readDuration': 5,
+              'status': 'published',
+              'authorName': 'dr. Arsip Author, Sp.JP',
+              'authorUid': 'uid_arsip_author',
+              'dateFormatted': '05 Maret 2026',
+              'createdAt': Timestamp.fromDate(originalCreatedAt),
+              'publishedAt': Timestamp.fromDate(originalPublishedAt),
+              'updatedAt': Timestamp.fromDate(originalUpdatedAt),
+            },
+          };
+
+          final service = ArticleService.test(
+            isWriteEnabled: true,
+            mockStore: mockStore,
+          );
+          ArticleService.mockInstance = service;
+
+          await tester.pumpWidget(
+            buildTestable(
+              const EditArticlePage(articleId: 'art_archive_history'),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Dropdown Edit untuk published TIDAK boleh menyediakan opsi Diarsipkan (Archived)
+          final statusDropdown = find.byType(DropdownButton<String>).last;
+          await tester.ensureVisible(statusDropdown);
+          await tester.tap(statusDropdown);
+          await tester.pumpAndSettle();
+          expect(find.text('Diarsipkan (Archived)'), findsNothing);
+
+          // Tutup menu dropdown lalu arsipkan lewat ArticleService.archiveArticle()
+          await tester.tap(find.text('Diterbitkan (Published)').last);
+          await tester.pumpAndSettle();
+
+          await service.archiveArticle('art_archive_history');
+
+          final updated = mockStore['art_archive_history']!;
+          expect(updated['status'], 'archived');
+          expect(updated['publishedAt'], isA<Timestamp>());
+          expect(
+            (updated['publishedAt'] as Timestamp).toDate(),
+            equals(originalPublishedAt),
+          );
+          expect(
+            (updated['createdAt'] as Timestamp).toDate(),
+            equals(originalCreatedAt),
+          );
+          expect(
+            (updated['updatedAt'] as Timestamp).toDate().isAfter(
+              originalUpdatedAt,
+            ),
+            isTrue,
+          );
+          expect(updated['authorUid'], 'uid_arsip_author');
+          expect(updated['authorName'], 'dr. Arsip Author, Sp.JP');
+        },
+      );
+
+      testWidgets(
+        '13. Draft -> Published menetapkan publishedAt pertama, dan edit lanjutan mempertahankan publishedAt tersebut',
+        (tester) async {
+          tester.view.physicalSize = const Size(450, 950);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final originalCreatedAt = DateTime(2026, 6, 1, 7, 0);
+          final mockStore = <String, Map<String, dynamic>>{
+            'art_lifecycle_001': {
+              'title': 'Draf Siklus Hidup',
+              'category': 'Pola Hidup',
+              'summary': 'Ringkasan draf.',
+              'content': 'Konten draf.',
+              'imageUrl': '',
+              'readDuration': 4,
+              'status': 'draft',
+              'authorName': 'dr. Lifecycle, Sp.JP',
+              'authorUid': 'uid_lifecycle',
+              'dateFormatted': '01 Juni 2026',
+              'createdAt': Timestamp.fromDate(originalCreatedAt),
+              'publishedAt': null,
+              'updatedAt': Timestamp.fromDate(originalCreatedAt),
+            },
+          };
+
+          ArticleService.mockInstance = ArticleService.test(
+            isWriteEnabled: true,
+            mockStore: mockStore,
+          );
+
+          Widget buildWithNavigatorRoute(String buttonLabel, Key pageKey) {
+            return MaterialApp(
+              theme: ThemeData.dark().copyWith(
+                scaffoldBackgroundColor: const Color(0xFF0F172A),
+              ),
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => EditArticlePage(
+                              key: pageKey,
+                              articleId: 'art_lifecycle_001',
+                            ),
+                          ),
+                        );
+                      },
+                      child: Text(buttonLabel),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          // Tahap 1: Draft -> Published
+          final publishWindowStart = DateTime.now();
+          await tester.pumpWidget(
+            buildWithNavigatorRoute(
+              'Buka Edit 1',
+              const ValueKey('first_edit'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Buka Edit 1'));
+          await tester.pumpAndSettle();
+
+          final statusDropdown = find.byType(DropdownButton<String>).last;
+          await tester.ensureVisible(statusDropdown);
+          await tester.tap(statusDropdown);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Diterbitkan (Published)').last);
+          await tester.pumpAndSettle();
+
+          final saveBtn = find.text('Simpan Perubahan');
+          await tester.ensureVisible(saveBtn);
+          await tester.tap(saveBtn);
+          await tester.pumpAndSettle();
+
+          final firstPublished = mockStore['art_lifecycle_001']!;
+          final firstPublishedAt = (firstPublished['publishedAt'] as Timestamp)
+              .toDate();
+          expect(firstPublished['status'], 'published');
+          expect(!firstPublishedAt.isBefore(publishWindowStart), isTrue);
+          expect(firstPublishedAt.isAfter(originalCreatedAt), isTrue);
+
+          // Tahap 2: Edit lanjutan pada artikel yang kini sudah published
+          await tester.tap(find.text('Buka Edit 1'));
+          await tester.pumpAndSettle();
+
+          await tester.enterText(
+            find.byType(TextFormField).first,
+            'Draf Siklus Hidup (Revisi 2)',
+          );
+          final saveBtn2 = find.text('Simpan Perubahan');
+          await tester.ensureVisible(saveBtn2);
+          await tester.tap(saveBtn2);
+          await tester.pumpAndSettle();
+
+          final afterSecondEdit = mockStore['art_lifecycle_001']!;
+          expect(afterSecondEdit['title'], 'Draf Siklus Hidup (Revisi 2)');
+          expect(
+            (afterSecondEdit['publishedAt'] as Timestamp).toDate(),
+            equals(firstPublishedAt),
+          );
+          expect(
+            (afterSecondEdit['createdAt'] as Timestamp).toDate(),
+            equals(originalCreatedAt),
+          );
+          expect(afterSecondEdit['authorUid'], 'uid_lifecycle');
+          expect(afterSecondEdit['authorName'], 'dr. Lifecycle, Sp.JP');
+        },
+      );
+
+      testWidgets(
+        '14. Dropdown status EditArticlePage membatasi transisi tidak valid untuk draft, published, dan archived',
+        (tester) async {
+          tester.view.physicalSize = const Size(450, 950);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final now = DateTime(2026, 11, 20, 9, 0);
+          final mockStore = <String, Map<String, dynamic>>{
+            'art_dd_draft': {
+              'title': 'DD Draft',
+              'category': 'Pencegahan',
+              'summary': 'Ringkasan draft.',
+              'content': 'Konten draft.',
+              'readDuration': 5,
+              'status': 'draft',
+              'authorName': 'Tim Medis HeartCare',
+              'authorUid': 'uid_1',
+              'dateFormatted': '20 November 2026',
+              'createdAt': Timestamp.fromDate(now),
+              'updatedAt': Timestamp.fromDate(now),
+            },
+            'art_dd_pub': {
+              'title': 'DD Published',
+              'category': 'Pencegahan',
+              'summary': 'Ringkasan published.',
+              'content': 'Konten published.',
+              'readDuration': 5,
+              'status': 'published',
+              'authorName': 'Tim Medis HeartCare',
+              'authorUid': 'uid_1',
+              'dateFormatted': '20 November 2026',
+              'createdAt': Timestamp.fromDate(now),
+              'publishedAt': Timestamp.fromDate(now),
+              'updatedAt': Timestamp.fromDate(now),
+            },
+            'art_dd_arc': {
+              'title': 'DD Archived',
+              'category': 'Pencegahan',
+              'summary': 'Ringkasan archived.',
+              'content': 'Konten archived.',
+              'readDuration': 5,
+              'status': 'archived',
+              'authorName': 'Tim Medis HeartCare',
+              'authorUid': 'uid_1',
+              'dateFormatted': '20 November 2026',
+              'createdAt': Timestamp.fromDate(now),
+              'publishedAt': Timestamp.fromDate(now),
+              'updatedAt': Timestamp.fromDate(now),
+            },
+          };
+          ArticleService.mockInstance = ArticleService.test(
+            isWriteEnabled: true,
+            mockStore: mockStore,
+          );
+
+          // 1. Draft: tidak boleh memiliki Diarsipkan (Archived)
+          await tester.pumpWidget(
+            buildTestable(
+              const EditArticlePage(
+                key: ValueKey('dd_draft'),
+                articleId: 'art_dd_draft',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final dd1 = find.byType(DropdownButton<String>).last;
+          await tester.ensureVisible(dd1);
+          await tester.tap(dd1);
+          await tester.pumpAndSettle();
+          expect(find.text('Draf (Draft)'), findsWidgets);
+          expect(find.text('Diterbitkan (Published)'), findsWidgets);
+          expect(find.text('Diarsipkan (Archived)'), findsNothing);
+
+          // Tutup menu
+          await tester.tap(find.text('Draf (Draft)').last);
+          await tester.pumpAndSettle();
+
+          // 2. Published: hanya boleh tetap Diterbitkan (Published) di dropdown;
+          // tidak boleh kembali ke Draf (Draft) maupun langsung ke Diarsipkan (Archived)
+          await tester.pumpWidget(
+            buildTestable(
+              const EditArticlePage(
+                key: ValueKey('dd_pub'),
+                articleId: 'art_dd_pub',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final dd2 = find.byType(DropdownButton<String>).last;
+          await tester.ensureVisible(dd2);
+          await tester.tap(dd2);
+          await tester.pumpAndSettle();
+          expect(find.text('Diterbitkan (Published)'), findsWidgets);
+          expect(find.text('Draf (Draft)'), findsNothing);
+          expect(find.text('Diarsipkan (Archived)'), findsNothing);
+
+          await tester.tap(find.text('Diterbitkan (Published)').last);
+          await tester.pumpAndSettle();
+
+          // 3. Archived: hanya boleh tetap Diarsipkan (Archived);
+          // tidak boleh kembali ke Draf (Draft) atau Diterbitkan (Published)
+          await tester.pumpWidget(
+            buildTestable(
+              const EditArticlePage(
+                key: ValueKey('dd_arc'),
+                articleId: 'art_dd_arc',
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final dd3 = find.byType(DropdownButton<String>).last;
+          await tester.ensureVisible(dd3);
+          await tester.tap(dd3);
+          await tester.pumpAndSettle();
+          expect(find.text('Diarsipkan (Archived)'), findsWidgets);
+          expect(find.text('Draf (Draft)'), findsNothing);
+          expect(find.text('Diterbitkan (Published)'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        '15. EditArticlePage memperbarui dateFormatted sesuai publishedAt saat draft pertama kali diterbitkan, lalu mempertahankannya saat edit lanjutan',
+        (tester) async {
+          tester.view.physicalSize = const Size(600, 1200);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final oldCreated = DateTime(2026, 10, 1, 8, 0);
+          final mockStore = <String, Map<String, dynamic>>{
+            'art_date_edit_001': {
+              'title': 'Draf Tanggal Lama',
+              'category': 'Penyakit Jantung',
+              'summary': 'Ringkasan draf lama.',
+              'content': 'Konten draf lama.',
+              'imageUrl': 'assets/images/jantung_koroner_edukasi.jpg',
+              'readDuration': 5,
+              'status': 'draft',
+              'authorName': 'dr. Author, Sp.JP',
+              'authorUid': 'uid_author',
+              'dateFormatted': AdminArticleModel.formatIndonesianDate(
+                oldCreated,
+              ),
+              'createdAt': Timestamp.fromDate(oldCreated),
+              'publishedAt': null,
+              'updatedAt': Timestamp.fromDate(oldCreated),
+            },
+          };
+
+          ArticleService.mockInstance = ArticleService.test(
+            isWriteEnabled: true,
+            mockStore: mockStore,
+          );
+
+          // 1. Terbitkan draft untuk pertama kalinya lewat EditArticlePage (dipush di atas route root)
+          await tester.pumpWidget(
+            buildTestable(
+              Builder(
+                builder: (ctx) => Scaffold(
+                  body: ElevatedButton(
                     onPressed: () {
                       Navigator.push(
-                        context,
+                        ctx,
                         MaterialPageRoute(
-                          builder: (_) => EditArticlePage(
-                            key: pageKey,
-                            articleId: 'art_lifecycle_001',
+                          builder: (_) => const EditArticlePage(
+                            articleId: 'art_date_edit_001',
                           ),
                         ),
                       );
                     },
-                    child: Text(buttonLabel),
+                    child: const Text('Buka Edit Date'),
                   ),
                 ),
               ),
             ),
           );
-        }
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Buka Edit Date'));
+          await tester.pumpAndSettle();
 
-        // Tahap 1: Draft -> Published
-        final publishWindowStart = DateTime.now();
-        await tester.pumpWidget(
-          buildWithNavigatorRoute('Buka Edit 1', const ValueKey('first_edit')),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Buka Edit 1'));
-        await tester.pumpAndSettle();
+          final statusDropdown = find.byType(DropdownButton<String>).last;
+          await tester.ensureVisible(statusDropdown);
+          await tester.tap(statusDropdown);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Diterbitkan (Published)').last);
+          await tester.pumpAndSettle();
 
-        final statusDropdown = find.byType(DropdownButton<String>).last;
-        await tester.ensureVisible(statusDropdown);
-        await tester.tap(statusDropdown);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Diterbitkan (Published)').last);
-        await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Simpan Perubahan'));
+          await tester.tap(find.text('Simpan Perubahan'));
+          await tester.pumpAndSettle();
 
-        final saveBtn = find.text('Simpan Perubahan');
-        await tester.ensureVisible(saveBtn);
-        await tester.tap(saveBtn);
-        await tester.pumpAndSettle();
+          final afterFirstPublish = mockStore['art_date_edit_001']!;
+          final firstPubAt = (afterFirstPublish['publishedAt'] as Timestamp)
+              .toDate();
+          final expectedDateFormatted = AdminArticleModel.formatIndonesianDate(
+            firstPubAt,
+          );
 
-        final firstPublished = mockStore['art_lifecycle_001']!;
-        final firstPublishedAt =
-            (firstPublished['publishedAt'] as Timestamp).toDate();
-        expect(firstPublished['status'], 'published');
-        expect(!firstPublishedAt.isBefore(publishWindowStart), isTrue);
-        expect(firstPublishedAt.isAfter(originalCreatedAt), isTrue);
+          expect(afterFirstPublish['status'], 'published');
+          expect(afterFirstPublish['dateFormatted'], expectedDateFormatted);
+          expect(
+            (afterFirstPublish['createdAt'] as Timestamp).toDate(),
+            oldCreated,
+          );
 
-        // Tahap 2: Edit lanjutan pada artikel yang kini sudah published
-        await tester.tap(find.text('Buka Edit 1'));
-        await tester.pumpAndSettle();
+          // 2. Edit lanjutan ketika sudah published -> pertahankan dateFormatted & publishedAt
+          await tester.tap(find.text('Buka Edit Date'));
+          await tester.pumpAndSettle();
 
-        await tester.enterText(
-          find.byType(TextFormField).first,
-          'Draf Siklus Hidup (Revisi 2)',
-        );
-        final saveBtn2 = find.text('Simpan Perubahan');
-        await tester.ensureVisible(saveBtn2);
-        await tester.tap(saveBtn2);
-        await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byType(TextFormField).at(0),
+            'Artikel Terbit Setelah Revisi',
+          );
+          await tester.ensureVisible(find.text('Simpan Perubahan'));
+          await tester.tap(find.text('Simpan Perubahan'));
+          await tester.pumpAndSettle();
 
-        final afterSecondEdit = mockStore['art_lifecycle_001']!;
-        expect(afterSecondEdit['title'], 'Draf Siklus Hidup (Revisi 2)');
-        expect(
-          (afterSecondEdit['publishedAt'] as Timestamp).toDate(),
-          equals(firstPublishedAt),
-        );
-        expect(
-          (afterSecondEdit['createdAt'] as Timestamp).toDate(),
-          equals(originalCreatedAt),
-        );
-        expect(afterSecondEdit['authorUid'], 'uid_lifecycle');
-        expect(afterSecondEdit['authorName'], 'dr. Lifecycle, Sp.JP');
-      },
-    );
+          final afterRevision = mockStore['art_date_edit_001']!;
+          expect(afterRevision['title'], 'Artikel Terbit Setelah Revisi');
+          expect(afterRevision['dateFormatted'], expectedDateFormatted);
+          expect(
+            (afterRevision['publishedAt'] as Timestamp).toDate(),
+            firstPubAt,
+          );
+          expect(
+            (afterRevision['createdAt'] as Timestamp).toDate(),
+            oldCreated,
+          );
+        },
+      );
 
-    testWidgets(
-      '14. Dropdown status EditArticlePage membatasi transisi tidak valid untuk draft, published, dan archived',
-      (tester) async {
-        tester.view.physicalSize = const Size(450, 950);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
+      testWidgets(
+        '16. EditArticlePage mempertahankan kemampuan edit konten artikel archived selama tetap archived dan menjaga metadata asli',
+        (tester) async {
+          tester.view.physicalSize = const Size(500, 1000);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
 
-        final now = DateTime(2026, 11, 20, 9, 0);
-        final mockStore = <String, Map<String, dynamic>>{
-          'art_dd_draft': {
-            'title': 'DD Draft',
-            'category': 'Pencegahan',
-            'summary': 'Ringkasan draft.',
-            'content': 'Konten draft.',
-            'readDuration': 5,
-            'status': 'draft',
-            'authorName': 'Tim Medis HeartCare',
-            'authorUid': 'uid_1',
-            'dateFormatted': '20 November 2026',
-            'createdAt': Timestamp.fromDate(now),
-            'updatedAt': Timestamp.fromDate(now),
-          },
-          'art_dd_pub': {
-            'title': 'DD Published',
-            'category': 'Pencegahan',
-            'summary': 'Ringkasan published.',
-            'content': 'Konten published.',
-            'readDuration': 5,
-            'status': 'published',
-            'authorName': 'Tim Medis HeartCare',
-            'authorUid': 'uid_1',
-            'dateFormatted': '20 November 2026',
-            'createdAt': Timestamp.fromDate(now),
-            'publishedAt': Timestamp.fromDate(now),
-            'updatedAt': Timestamp.fromDate(now),
-          },
-          'art_dd_arc': {
-            'title': 'DD Archived',
-            'category': 'Pencegahan',
-            'summary': 'Ringkasan archived.',
-            'content': 'Konten archived.',
-            'readDuration': 5,
-            'status': 'archived',
-            'authorName': 'Tim Medis HeartCare',
-            'authorUid': 'uid_1',
-            'dateFormatted': '20 November 2026',
-            'createdAt': Timestamp.fromDate(now),
-            'publishedAt': Timestamp.fromDate(now),
-            'updatedAt': Timestamp.fromDate(now),
-          },
-        };
-        ArticleService.mockInstance = ArticleService.test(
-          isWriteEnabled: true,
-          mockStore: mockStore,
-        );
+          final originalCreated = DateTime(2026, 4, 1, 8, 0);
+          final originalPublished = DateTime(2026, 4, 3, 10, 30);
+          final originalUpdated = DateTime(2026, 4, 5, 12, 0);
+          final mockStore = <String, Map<String, dynamic>>{
+            'art_edit_arc_keep': {
+              'title': 'Artikel Arsip Lama',
+              'category': 'Penyakit Jantung',
+              'summary': 'Ringkasan arsip lama.',
+              'content': 'Konten arsip lama.',
+              'imageUrl': 'assets/images/jantung_koroner_edukasi.jpg',
+              'readDuration': 5,
+              'status': 'archived',
+              'authorName': 'dr. Arsip Asli, Sp.JP',
+              'authorUid': 'uid_arsip_asli',
+              'dateFormatted': '03 April 2026',
+              'createdAt': Timestamp.fromDate(originalCreated),
+              'publishedAt': Timestamp.fromDate(originalPublished),
+              'updatedAt': Timestamp.fromDate(originalUpdated),
+            },
+          };
 
-        // 1. Draft: tidak boleh memiliki Diarsipkan (Archived)
-        await tester.pumpWidget(
-          buildTestable(
-            const EditArticlePage(
-              key: ValueKey('dd_draft'),
-              articleId: 'art_dd_draft',
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          ArticleService.mockInstance = ArticleService.test(
+            isWriteEnabled: true,
+            mockStore: mockStore,
+          );
 
-        final dd1 = find.byType(DropdownButton<String>).last;
-        await tester.ensureVisible(dd1);
-        await tester.tap(dd1);
-        await tester.pumpAndSettle();
-        expect(find.text('Draf (Draft)'), findsWidgets);
-        expect(find.text('Diterbitkan (Published)'), findsWidgets);
-        expect(find.text('Diarsipkan (Archived)'), findsNothing);
-
-        // Tutup menu
-        await tester.tap(find.text('Draf (Draft)').last);
-        await tester.pumpAndSettle();
-
-        // 2. Published: tidak boleh memiliki Diarsipkan (Archived)
-        await tester.pumpWidget(
-          buildTestable(
-            const EditArticlePage(
-              key: ValueKey('dd_pub'),
-              articleId: 'art_dd_pub',
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final dd2 = find.byType(DropdownButton<String>).last;
-        await tester.ensureVisible(dd2);
-        await tester.tap(dd2);
-        await tester.pumpAndSettle();
-        expect(find.text('Diterbitkan (Published)'), findsWidgets);
-        expect(find.text('Draf (Draft)'), findsWidgets);
-        expect(find.text('Diarsipkan (Archived)'), findsNothing);
-
-        await tester.tap(find.text('Diterbitkan (Published)').last);
-        await tester.pumpAndSettle();
-
-        // 3. Archived: tidak boleh memiliki Diterbitkan (Published)
-        await tester.pumpWidget(
-          buildTestable(
-            const EditArticlePage(
-              key: ValueKey('dd_arc'),
-              articleId: 'art_dd_arc',
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final dd3 = find.byType(DropdownButton<String>).last;
-        await tester.ensureVisible(dd3);
-        await tester.tap(dd3);
-        await tester.pumpAndSettle();
-        expect(find.text('Diarsipkan (Archived)'), findsWidgets);
-        expect(find.text('Draf (Draft)'), findsWidgets);
-        expect(find.text('Diterbitkan (Published)'), findsNothing);
-      },
-    );
-
-    testWidgets(
-      '15. EditArticlePage memperbarui dateFormatted sesuai publishedAt saat draft pertama kali diterbitkan, lalu mempertahankannya saat edit lanjutan',
-      (tester) async {
-        tester.view.physicalSize = const Size(600, 1200);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
-
-        final oldCreated = DateTime(2026, 10, 1, 8, 0);
-        final mockStore = <String, Map<String, dynamic>>{
-          'art_date_edit_001': {
-            'title': 'Draf Tanggal Lama',
-            'category': 'Penyakit Jantung',
-            'summary': 'Ringkasan draf lama.',
-            'content': 'Konten draf lama.',
-            'imageUrl': 'assets/images/jantung_koroner_edukasi.jpg',
-            'readDuration': 5,
-            'status': 'draft',
-            'authorName': 'dr. Author, Sp.JP',
-            'authorUid': 'uid_author',
-            'dateFormatted': AdminArticleModel.formatIndonesianDate(oldCreated),
-            'createdAt': Timestamp.fromDate(oldCreated),
-            'publishedAt': null,
-            'updatedAt': Timestamp.fromDate(oldCreated),
-          },
-        };
-
-        ArticleService.mockInstance = ArticleService.test(
-          isWriteEnabled: true,
-          mockStore: mockStore,
-        );
-
-        // 1. Terbitkan draft untuk pertama kalinya lewat EditArticlePage (dipush di atas route root)
-        await tester.pumpWidget(
-          buildTestable(
-            Builder(
-              builder: (ctx) => Scaffold(
-                body: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      ctx,
-                      MaterialPageRoute(
-                        builder: (_) => const EditArticlePage(
-                          articleId: 'art_date_edit_001',
+          await tester.pumpWidget(
+            buildTestable(
+              Builder(
+                builder: (ctx) => Scaffold(
+                  body: ElevatedButton(
+                    onPressed: () {
+                      Navigator.push(
+                        ctx,
+                        MaterialPageRoute(
+                          builder: (_) => const EditArticlePage(
+                            articleId: 'art_edit_arc_keep',
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: const Text('Buka Edit Date'),
+                      );
+                    },
+                    child: const Text('Buka Edit Arsip'),
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Buka Edit Date'));
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        final statusDropdown = find.byType(DropdownButton<String>).last;
-        await tester.ensureVisible(statusDropdown);
-        await tester.tap(statusDropdown);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Diterbitkan (Published)').last);
-        await tester.pumpAndSettle();
+          await tester.tap(find.text('Buka Edit Arsip'));
+          await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Simpan Perubahan'));
-        await tester.tap(find.text('Simpan Perubahan'));
-        await tester.pumpAndSettle();
+          // Dropdown hanya menawarkan Diarsipkan (Archived)
+          final statusDropdown = find.byType(DropdownButton<String>).last;
+          await tester.ensureVisible(statusDropdown);
+          await tester.tap(statusDropdown);
+          await tester.pumpAndSettle();
+          expect(find.text('Diarsipkan (Archived)'), findsWidgets);
+          expect(find.text('Draf (Draft)'), findsNothing);
+          expect(find.text('Diterbitkan (Published)'), findsNothing);
+          await tester.tap(find.text('Diarsipkan (Archived)').last);
+          await tester.pumpAndSettle();
 
-        final afterFirstPublish = mockStore['art_date_edit_001']!;
-        final firstPubAt =
-            (afterFirstPublish['publishedAt'] as Timestamp).toDate();
-        final expectedDateFormatted = AdminArticleModel.formatIndonesianDate(
-          firstPubAt,
-        );
+          // Edit konten artikel archived
+          await tester.enterText(
+            find.byType(TextFormField).at(0),
+            'Artikel Arsip Direvisi',
+          );
+          await tester.enterText(
+            find.byType(TextFormField).at(3),
+            'Ringkasan arsip hasil penyuntingan.',
+          );
+          await tester.enterText(
+            find.byType(TextFormField).at(4),
+            'Konten arsip diperbarui tanpa mengubah status.',
+          );
 
-        expect(afterFirstPublish['status'], 'published');
-        expect(afterFirstPublish['dateFormatted'], expectedDateFormatted);
-        expect(
-          (afterFirstPublish['createdAt'] as Timestamp).toDate(),
-          oldCreated,
-        );
+          final saveBtn = find.text('Simpan Perubahan');
+          await tester.ensureVisible(saveBtn);
+          await tester.tap(saveBtn);
+          await tester.pumpAndSettle();
 
-        // 2. Edit lanjutan ketika sudah published -> pertahankan dateFormatted & publishedAt
-        await tester.tap(find.text('Buka Edit Date'));
-        await tester.pumpAndSettle();
-
-        await tester.enterText(
-          find.byType(TextFormField).at(0),
-          'Artikel Terbit Setelah Revisi',
-        );
-        await tester.ensureVisible(find.text('Simpan Perubahan'));
-        await tester.tap(find.text('Simpan Perubahan'));
-        await tester.pumpAndSettle();
-
-        final afterRevision = mockStore['art_date_edit_001']!;
-        expect(afterRevision['title'], 'Artikel Terbit Setelah Revisi');
-        expect(afterRevision['dateFormatted'], expectedDateFormatted);
-        expect(
-          (afterRevision['publishedAt'] as Timestamp).toDate(),
-          firstPubAt,
-        );
-        expect(
-          (afterRevision['createdAt'] as Timestamp).toDate(),
-          oldCreated,
-        );
-      },
-    );
-  });
+          expect(find.text('Buka Edit Arsip'), findsOneWidget);
+          final saved = mockStore['art_edit_arc_keep']!;
+          expect(saved['title'], 'Artikel Arsip Direvisi');
+          expect(saved['summary'], 'Ringkasan arsip hasil penyuntingan.');
+          expect(
+            saved['content'],
+            'Konten arsip diperbarui tanpa mengubah status.',
+          );
+          expect(saved['status'], 'archived');
+          expect(saved['authorUid'], 'uid_arsip_asli');
+          expect(saved['authorName'], 'dr. Arsip Asli, Sp.JP');
+          expect(saved['dateFormatted'], '03 April 2026');
+          expect(
+            (saved['createdAt'] as Timestamp).toDate(),
+            equals(originalCreated),
+          );
+          expect(
+            (saved['publishedAt'] as Timestamp).toDate(),
+            equals(originalPublished),
+          );
+          expect(
+            (saved['updatedAt'] as Timestamp).toDate().isAfter(originalUpdated),
+            isTrue,
+          );
+        },
+      );
+    },
+  );
 }
