@@ -320,8 +320,10 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
   Widget _buildResultCard(
       RiwayatItem item, HeartRiskResult? risk, bool isDark) {
     final isHigh = item.status == 'TINGGI';
+    final isModerate = item.status == 'SEDANG';
 
     final LinearGradient cardGradient;
+    final LinearGradient badgeGradient;
     final Color borderColor;
     final Color shadowColor;
     final Color accentColor;
@@ -344,10 +346,38 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
                 Color(0xFFFFECEE),
               ],
             );
+      badgeGradient = const LinearGradient(
+        colors: [Color(0xFFF43F5E), Color(0xFFE11D48)],
+      );
       borderColor =
           isDark ? const Color(0xFF881337) : const Color(0xFFFECDD3);
       shadowColor = const Color(0xFFE11D48);
       accentColor = const Color(0xFFE11D48);
+    } else if (isModerate) {
+      cardGradient = isDark
+          ? const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF2D200E),
+                Color(0xFF1F160A),
+              ],
+            )
+          : const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFFFFFBEB),
+                Color(0xFFFEF3C7),
+              ],
+            );
+      badgeGradient = const LinearGradient(
+        colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+      );
+      borderColor =
+          isDark ? const Color(0xFF92400E) : const Color(0xFFFDE68A);
+      shadowColor = const Color(0xFFD97706);
+      accentColor = const Color(0xFFD97706);
     } else {
       cardGradient = isDark
           ? const LinearGradient(
@@ -366,11 +396,17 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
                 Color(0xFFDCFCE7),
               ],
             );
+      badgeGradient = const LinearGradient(
+        colors: [Color(0xFF22C55E), Color(0xFF16A34A)],
+      );
       borderColor =
           isDark ? const Color(0xFF166534) : const Color(0xFFBBF7D0);
       shadowColor = const Color(0xFF16A34A);
       accentColor = const Color(0xFF16A34A);
     }
+
+    final prob = risk?.probability;
+    final modelVersion = item.modelVersion ?? risk?.modelVersion;
 
     return Container(
       width: double.infinity,
@@ -451,17 +487,7 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 3.5),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: isHigh
-                              ? const [
-                                  Color(0xFFF43F5E),
-                                  Color(0xFFE11D48),
-                                ]
-                              : const [
-                                  Color(0xFF22C55E),
-                                  Color(0xFF16A34A),
-                                ],
-                        ),
+                        gradient: badgeGradient,
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
@@ -475,7 +501,7 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            isHigh
+                            (isHigh || isModerate)
                                 ? Icons.warning_amber_rounded
                                 : Icons.check_circle_rounded,
                             size: 12,
@@ -532,7 +558,7 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        isHigh
+                        (isHigh || isModerate)
                             ? Icons.warning_amber_rounded
                             : Icons.check_circle_rounded,
                         color: accentColor,
@@ -551,6 +577,19 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
                                 color: accentColor,
                               ),
                             ),
+                            if (prob != null) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                'Estimasi Skor Model: ${(prob * 100).toStringAsFixed(1)}%${modelVersion != null ? ' • $modelVersion' : ''}',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? const Color(0xFF94A3B8)
+                                      : const Color(0xFF475569),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 4),
                             Text(
                               risk?.description ??
@@ -561,6 +600,17 @@ class DetailRiwayatSkriningPage extends StatelessWidget {
                                     ? const Color(0xFFCBD5E1)
                                     : const Color(0xFF334155),
                                 height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Catatan: Hasil ini merupakan estimasi skrining awal, bukan diagnosis medis atau pengganti pemeriksaan dokter.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontStyle: FontStyle.italic,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFF64748B),
                               ),
                             ),
                           ],

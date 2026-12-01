@@ -13,11 +13,13 @@ import '../../services/theme_service.dart';
 class ScreeningResultPage extends StatelessWidget {
   final HeartRiskResult result;
   final ScreeningData data;
+  final String? cloudSaveWarning;
 
   const ScreeningResultPage({
     super.key,
     required this.result,
     required this.data,
+    this.cloudSaveWarning,
   });
 
   @override
@@ -118,18 +120,30 @@ class ScreeningResultPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Opsional: Informasi status sinkronisasi penyimpanan cloud
+                      if (cloudSaveWarning != null &&
+                          cloudSaveWarning!.isNotEmpty) ...[
+                        _buildStorageNoticeBanner(isDark),
+                        const SizedBox(height: 14),
+                      ],
+
                       // 1. HERO RESULT CARD DENGAN GRADASI INDAH
                       _buildHeroResultCard(context, isDark),
 
                       const SizedBox(height: 18),
 
-                      // 2. KARTU ANALISIS KLINIS & PARAMETER KUNCI
+                      // 2. KARTU ANALISIS KLINIS, FAKTOR RELEVAN & PARAMETER KUNCI
                       _buildAnalysisCard(isDark),
 
                       const SizedBox(height: 18),
 
                       // 3. KARTU SARAN & TINDAKAN DOKTER
                       _buildAdviceCard(isDark),
+
+                      const SizedBox(height: 18),
+
+                      // 4. DISCLAIMER MEDIS RESMI
+                      _buildDisclaimerCard(isDark),
 
                       const SizedBox(height: 24),
 
@@ -517,12 +531,14 @@ class ScreeningResultPage extends StatelessWidget {
                   ),
                 ),
 
-                // Indikator Estimasi Probabilitas AI (jika tersedia)
+                // Indikator Estimasi Probabilitas Model (non-diagnostik, bukan kepastian)
                 if (result.probability != null) ...[
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF0F172A).withValues(alpha: 0.6)
@@ -534,23 +550,42 @@ class ScreeningResultPage extends StatelessWidget {
                             : const Color(0xFFE2E8F0),
                       ),
                     ),
-                    child: Row(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.insights_rounded,
-                          size: 16,
-                          color: result.statusColor,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.insights_rounded,
+                              size: 16,
+                              color: result.statusColor,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Estimasi Skor Model: ${(result.probability! * 100).toStringAsFixed(1)}%',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark
+                                      ? const Color(0xFFE2E8F0)
+                                      : const Color(0xFF334155),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(height: 4),
                         Text(
-                          'Probabilitas Risiko AI: ${(result.probability! * 100).toStringAsFixed(1)}%',
+                          'Nilai ini adalah perkiraan statistik skrining awal, bukan kepastian bahwa Anda menderita penyakit jantung.',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 11,
                             color: isDark
-                                ? const Color(0xFFE2E8F0)
-                                : const Color(0xFF334155),
+                                ? const Color(0xFF94A3B8)
+                                : const Color(0xFF64748B),
+                            height: 1.35,
                           ),
                         ),
                       ],
@@ -569,6 +604,8 @@ class ScreeningResultPage extends StatelessWidget {
   // 2. KARTU ANALISIS KLINIS & PARAMETER KUNCI
   // ============================================================
   Widget _buildAnalysisCard(bool isDark) {
+    final relevantFactors = HeartRiskAnalyzer.buildRelevantFactors(data);
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -611,7 +648,7 @@ class ScreeningResultPage extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                'Analisis Data Kesehatan',
+                'Ringkasan & Analisis Data',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -633,22 +670,117 @@ class ScreeningResultPage extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 14),
+          if (relevantFactors.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Faktor Relevan Berdasarkan Data Anda:',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...relevantFactors.map(
+              (factor) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _buildAdviceBullet(factor, isDark),
+              ),
+            ),
+          ],
 
-          // Parameter Kunci Chips
+          const SizedBox(height: 10),
+
+          // Parameter Kunci Chips (hanya data yang terisi)
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _buildParamChip('Usia: ${data.displayAge}', isDark),
-              _buildParamChip('Gender: ${data.displayGender}', isDark),
-              _buildParamChip('TD: ${data.displayBloodPressure}', isDark),
-              _buildParamChip('Kolesterol: ${data.displayCholesterol}', isDark),
-              if (data.maxHeartRate.isNotEmpty)
+              if (data.age.trim().isNotEmpty)
+                _buildParamChip('Usia: ${data.displayAge}', isDark),
+              if (data.gender != null && data.gender!.isNotEmpty)
+                _buildParamChip('Gender: ${data.displayGender}', isDark),
+              if (data.restingBloodPressure.trim().isNotEmpty)
+                _buildParamChip('TD: ${data.displayBloodPressure}', isDark),
+              if (data.cholesterol.trim().isNotEmpty)
+                _buildParamChip('Kolesterol: ${data.displayCholesterol}', isDark),
+              if (data.maxHeartRate.trim().isNotEmpty)
                 _buildParamChip('Detak Maks: ${data.displayMaxHeartRate}', isDark),
-              if (data.chestPainType != null)
+              if (data.chestPainType != null && data.chestPainType!.isNotEmpty)
                 _buildParamChip('Nyeri Dada: ${data.displayChestPainType}', isDark),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDisclaimerCard(bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF0F9FF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFBAE6FD),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            size: 18,
+            color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Penjelasan Penting: Hasil ini merupakan estimasi skrining awal menggunakan model statistik Logistic Regression (${result.modelVersion}), bukan diagnosis medis dan bukan pengganti pemeriksaan langsung oleh dokter. Konsultasikan hasil ini dengan tenaga medis profesional.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.45,
+                color: isDark
+                    ? const Color(0xFFCBD5E1)
+                    : const Color(0xFF334155),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStorageNoticeBanner(bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF451A03) : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFF59E0B)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 18,
+            color: Color(0xFFD97706),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              cloudSaveWarning!,
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark
+                    ? const Color(0xFFFEF3C7)
+                    : const Color(0xFF92400E),
+                height: 1.35,
+              ),
+            ),
           ),
         ],
       ),

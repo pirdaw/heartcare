@@ -1,148 +1,174 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:heartcare/pages/riwayat_page.dart';
+import 'package:heartcare/pages/Skrining/screening_model.dart';
 import 'package:heartcare/pages/detail_riwayat_skrining_page.dart';
-import 'package:heartcare/pages/detail_riwayat_konsultasi_page.dart';
+import 'package:heartcare/pages/riwayat_model.dart';
+import 'package:heartcare/pages/riwayat_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('RiwayatPage renders all 3 history cards with clean screening results and doctor card', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: RiwayatPage(),
-      ),
-    );
-
-    // Verify Title & Header
-    expect(find.text('Riwayat'), findsNWidgets(2)); // AppBar + Bottom Nav
-    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
-
-    // Verify Card 1 (Screening TINGGI - Hasil Skrining)
-    expect(find.text('12 November 2025 • 10.59'), findsOneWidget);
-    expect(find.text('TINGGI'), findsOneWidget);
-    expect(find.text('Hasil Skrining: Risiko Tinggi'), findsOneWidget);
-
-    // Verify Card 2 (Konsultasi SELESAI)
-    expect(find.text('dr. Nurlitta Dwi'), findsOneWidget);
-    expect(find.text('06 Agustus 2025 • 17.23'), findsOneWidget);
-    expect(find.text('Konsultasi online'), findsOneWidget);
-    expect(find.text('SELESAI'), findsOneWidget);
-
-    // Verify Card 3 (Screening RENDAH - Hasil Skrining)
-    expect(find.text('12 April 2025 • 10.59'), findsOneWidget);
-    expect(find.text('RENDAH'), findsOneWidget);
-    expect(find.text('Hasil Skrining: Risiko Rendah'), findsOneWidget);
-
-    // Verify 3 "Lihat Detail" buttons
-    expect(find.text('Lihat Detail'), findsNWidgets(3));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    RiwayatService().resetForTest();
   });
 
-  testWidgets('Tapping Lihat Detail on Card 1 opens DetailRiwayatSkriningPage with high risk data', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: RiwayatPage(),
-      ),
-    );
-
-    // Tap first Lihat Detail
-    await tester.tap(find.text('Lihat Detail').first);
-    await tester.pumpAndSettle();
-
-    // Verify DetailRiwayatSkriningPage is opened
-    expect(find.byType(DetailRiwayatSkriningPage), findsOneWidget);
-    expect(find.text('Detail Riwayat Skrining'), findsOneWidget);
-    expect(find.text('TINGGI'), findsOneWidget);
-    expect(find.text('Hasil Skrining: Risiko Tinggi'), findsOneWidget);
-
-    // Verify user input section & vital parameters
-    expect(find.text('Data yang Dimasukkan'), findsOneWidget);
-    expect(find.text('Data Diri & Pengukuran Vital'), findsOneWidget);
-    expect(find.text('52 tahun'), findsOneWidget);
-    expect(find.text('Laki-laki'), findsOneWidget);
-    expect(find.text('160 mmHg'), findsOneWidget);
-    expect(find.text('280 mg/dL'), findsOneWidget);
-
-    // Verify cardiac details
-    expect(find.text('Typical Angina'), findsOneWidget);
-    expect(find.text('Hypertrophy'), findsOneWidget);
-    expect(find.text('180 bpm'), findsOneWidget);
-
-    // Verify buttons
-    expect(find.text('Konsultasi Dokter Sekarang'), findsOneWidget);
-    expect(find.text('Kembali ke Riwayat'), findsOneWidget);
-
-    // Tap back button in AppBar
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(RiwayatPage), findsOneWidget);
+  tearDown(() {
+    RiwayatService().resetForTest();
   });
 
-  testWidgets('Tapping Lihat Detail on Card 2 opens DetailRiwayatKonsultasiPage with only session info and 3 action buttons', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: RiwayatPage(),
-      ),
-    );
+  ScreeningData sampleData({String age = '45', String bp = '135'}) =>
+      ScreeningData(
+        age: age,
+        gender: 'Laki-laki',
+        chestPainType: 'Atypical Angina',
+        restingBloodPressure: bp,
+        cholesterol: '220',
+        fastingBloodSugar: 'Tidak',
+        restingEcg: 'Normal',
+        maxHeartRate: '150',
+        exerciseAngina: 'Tidak',
+        oldpeak: '1.0',
+        stSlope: 'Flat (Datar)',
+        majorVessels: 1,
+        thal: 'Normal',
+      );
 
-    // Tap second Lihat Detail (Doctor consultation)
-    await tester.tap(find.text('Lihat Detail').at(1));
-    await tester.pumpAndSettle();
+  group('RiwayatService Persistance & User Isolation Tests', () {
+    test('Tidak ada data contoh dummy saat awal inisialisasi', () {
+      expect(RiwayatService().items, isEmpty);
+      expect(RiwayatService().latestScreeningData, isNull);
+      expect(RiwayatService().latestRiskResult, isNull);
+    });
 
-    // Verify DetailRiwayatKonsultasiPage is opened
-    expect(find.byType(DetailRiwayatKonsultasiPage), findsOneWidget);
-    expect(find.text('Detail Riwayat Konsultasi'), findsOneWidget);
-    expect(find.text('dr. Nurlitta Dwi'), findsOneWidget);
-    expect(find.text('SELESAI'), findsOneWidget);
-    expect(find.text('RS Harapan Jantung, Jember'), findsOneWidget);
+    test('Menyimpan payload Firestore lengkap, mencegah duplikasi ID, dan urut berdasarkan waktu',
+        () async {
+      String? activeUid = 'user_A';
+      final cloudStore = <String, Map<String, Map<String, dynamic>>>{};
 
-    // Verify Session Info (Waktu, Jenis Layanan, No. SIP)
-    expect(find.text('Informasi Sesi Konsultasi'), findsOneWidget);
-    expect(find.text('Waktu Konsultasi'), findsOneWidget);
-    expect(find.text('Jenis Layanan'), findsOneWidget);
-    expect(find.text('No. SIP Dokter'), findsOneWidget);
-    expect(find.text('1804/SIP/2021'), findsOneWidget);
+      final service = RiwayatService();
+      service.currentUidProviderForTest = () => activeUid;
+      service.cloudWriteForTest = (uid, docId, payload) async {
+        cloudStore.putIfAbsent(uid, () => {});
+        cloudStore[uid]![docId] = payload;
+      };
+      service.cloudReadForTest = (uid) async {
+        return (cloudStore[uid] ?? {}).values.toList();
+      };
 
-    // Verify NO diagnosis notes or prescriptions
-    expect(find.text('Diagnosis & Catatan Medis'), findsNothing);
-    expect(find.text('Anjuran Tindak Lanjut'), findsNothing);
-    expect(find.text('Rekomendasi Terapi / Obat'), findsNothing);
+      final t1 = DateTime(2026, 5, 1, 9, 0);
+      final t2 = DateTime(2026, 5, 2, 14, 30);
 
-    // Verify 3 specified action buttons
-    expect(find.text('Lihat Ruang Chat'), findsOneWidget);
-    expect(find.text('Konsultasi ke Dokter Lainnya'), findsOneWidget);
-    expect(find.text('Kembali ke Menu Riwayat'), findsOneWidget);
+      final res1 = await service.addScreeningRecord(
+        data: sampleData(age: '35', bp: '115'),
+        result: HeartRiskAnalyzer.resultFor(0.18),
+        recordId: 'scr-1',
+        timestamp: t1,
+      );
+      expect(res1.savedToCloud, isTrue);
+      expect(res1.savedToLocal, isTrue);
 
-    // Tap Kembali ke Menu Riwayat
-    await tester.tap(find.text('Kembali ke Menu Riwayat'));
-    await tester.pumpAndSettle();
+      // Panggil ulang dengan recordId sama -> tidak boleh menduplikasi
+      await service.addScreeningRecord(
+        data: sampleData(age: '35', bp: '115'),
+        result: HeartRiskAnalyzer.resultFor(0.18),
+        recordId: 'scr-1',
+        timestamp: t1,
+      );
+      expect(service.items.length, 1);
 
-    expect(find.byType(RiwayatPage), findsOneWidget);
+      await service.addScreeningRecord(
+        data: sampleData(age: '58', bp: '160'),
+        result: HeartRiskAnalyzer.resultFor(0.82),
+        recordId: 'scr-2',
+        timestamp: t2,
+      );
+      expect(service.items.length, 2);
+
+      // Terbaru harus di posisi paling atas
+      expect(service.items.first.id, 'scr-2');
+      expect(service.items.last.id, 'scr-1');
+
+      // Periksa struktur dokumen Firestore yang tersimpan
+      final stored = cloudStore['user_A']!['scr-2']!;
+      expect(stored['userId'], 'user_A');
+      expect(stored['riskLevel'], 'high');
+      expect(stored['riskProbability'], 0.82);
+      expect(stored['modelVersion'], HeartModel.defaultModelVersion);
+      expect(stored['answers'], isA<Map<String, dynamic>>());
+      expect(stored['screenedAt'], t2.toIso8601String());
+
+      // Simulasikan aplikasi ditutup lalu dibuka ulang sebagai user_A -> tetap termuat
+      service.clearSession();
+      expect(service.items, isEmpty);
+      await service.ensureLoadedForCurrentUser();
+      expect(service.items.length, 2);
+      expect(service.items.first.id, 'scr-2');
+
+      // Beralih akun ke user_B -> TIDAK BOLEH ada kebocoran data dari user_A
+      activeUid = 'user_B';
+      await service.ensureLoadedForCurrentUser();
+      expect(service.items, isEmpty);
+      expect(service.latestScreeningData, isNull);
+    });
   });
 
-  testWidgets('Tapping Lihat Detail on Card 3 opens DetailRiwayatSkriningPage with low risk data', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: RiwayatPage(),
-      ),
-    );
+  group('RiwayatPage Widget Tests', () {
+    testWidgets('Menampilkan empty state yang sesuai saat belum ada riwayat nyata',
+        (WidgetTester tester) async {
+      final service = RiwayatService();
+      service.currentUidProviderForTest = () => 'patient_empty';
+      service.cloudReadForTest = (_) async => [];
 
-    // Scroll down slightly so card 3 button is fully in view
-    await tester.drag(find.byType(ListView), const Offset(0, -200));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: RiwayatPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    // Tap third Lihat Detail
-    await tester.tap(find.text('Lihat Detail').last);
-    await tester.pumpAndSettle();
+      expect(find.text('Belum Ada Riwayat Skrining'), findsOneWidget);
+      expect(find.text('Mulai Skrining Sekarang'), findsOneWidget);
+      expect(find.text('dr. Nurlitta Dwi'), findsNothing);
+    });
 
-    // Verify DetailRiwayatSkriningPage is opened
-    expect(find.byType(DetailRiwayatSkriningPage), findsOneWidget);
-    expect(find.text('RENDAH'), findsOneWidget);
-    expect(find.text('Hasil Skrining: Risiko Rendah'), findsOneWidget);
+    testWidgets('Menampilkan riwayat skrining pengguna dan membuka detail saat ditekan',
+        (WidgetTester tester) async {
+      final service = RiwayatService();
+      service.currentUidProviderForTest = () => 'patient_1';
+      service.cloudWriteForTest = (_, _, _) async {};
+      service.cloudReadForTest = (_) async => [];
 
-    // Verify user input data
-    expect(find.text('24 tahun'), findsOneWidget);
-    expect(find.text('Perempuan'), findsOneWidget);
-    expect(find.text('115 mmHg'), findsOneWidget);
-    expect(find.text('175 mg/dL'), findsOneWidget);
+      await service.addScreeningRecord(
+        data: sampleData(age: '52', bp: '160'),
+        result: HeartRiskAnalyzer.resultFor(0.42),
+        recordId: 'scr-mod',
+        timestamp: DateTime(2026, 6, 10, 10, 15),
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: RiwayatPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('SEDANG'), findsOneWidget);
+      expect(find.text('Hasil Skrining: Risiko Sedang'), findsOneWidget);
+      expect(find.text('Skor Estimasi Model: 42.0%'), findsOneWidget);
+      expect(find.text('Lihat Detail'), findsOneWidget);
+
+      await tester.tap(find.text('Lihat Detail'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DetailRiwayatSkriningPage), findsOneWidget);
+      expect(find.text('Detail Riwayat Skrining'), findsOneWidget);
+      expect(find.text('52 tahun'), findsOneWidget);
+      expect(find.text('160 mmHg'), findsOneWidget);
+      expect(find.textContaining('bukan diagnosis medis'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byType(RiwayatPage), findsOneWidget);
+    });
   });
 }
