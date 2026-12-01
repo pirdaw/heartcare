@@ -34,6 +34,7 @@ AdminArticleModel _makeArticle({
   String summary = 'Ringkasan singkat artikel kesehatan.',
   String content = 'Konten lengkap panduan medis untuk pasien jantung.',
   int readDuration = 5,
+  String authorName = 'dr. Valent, Sp.JP',
   String imageUrl = '',
   String dateFormatted = '29 November 2026',
 }) {
@@ -48,7 +49,7 @@ AdminArticleModel _makeArticle({
     readDuration: readDuration,
     imageUrl: imageUrl,
     dateFormatted: dateFormatted,
-    authorName: 'dr. Valent, Sp.JP',
+    authorName: authorName,
     createdAt: now,
     updatedAt: now,
     publishedAt: status == 'published' ? now : null,
@@ -653,11 +654,11 @@ void main() {
     );
 
     testWidgets(
-      '19. Template edukasi khusus Penyakit Jantung Koroner tetap aktif dari data resmi',
+      '19. Template edukasi khusus Penyakit Jantung Koroner tetap aktif hanya untuk ID legacy art_koroner_001',
       (tester) async {
         final mockStore = <String, Map<String, dynamic>>{};
         final art = _makeArticle(
-          id: 'art_koroner_rich',
+          id: 'art_koroner_001',
           title: 'Mengenal Penyakit Jantung Koroner',
           category: 'Penyakit Jantung',
           content: 'Penyakit jantung koroner terjadi akibat penyempitan arteri koroner...',
@@ -667,7 +668,7 @@ void main() {
 
         await tester.pumpWidget(
           const MaterialApp(
-            home: ArticleDetailPage(articleId: 'art_koroner_rich'),
+            home: ArticleDetailPage(articleId: 'art_koroner_001'),
           ),
         );
         await tester.pumpAndSettle();
@@ -682,11 +683,11 @@ void main() {
     );
 
     testWidgets(
-      '20. Template edukasi khusus Olahraga tetap aktif dari data resmi',
+      '20. Template edukasi khusus Olahraga tetap aktif hanya untuk ID legacy art_olahraga_003',
       (tester) async {
         final mockStore = <String, Map<String, dynamic>>{};
         final art = _makeArticle(
-          id: 'art_olahraga_rich',
+          id: 'art_olahraga_003',
           title: 'Olahraga yang Baik untuk Jantung',
           category: 'Olahraga',
           content: 'Latihan olahraga aerobik teratur meningkatkan volume sekuncup...',
@@ -696,7 +697,7 @@ void main() {
 
         await tester.pumpWidget(
           const MaterialApp(
-            home: ArticleDetailPage(articleId: 'art_olahraga_rich'),
+            home: ArticleDetailPage(articleId: 'art_olahraga_003'),
           ),
         );
         await tester.pumpAndSettle();
@@ -707,6 +708,134 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Kajian Ilmiah • Eddy Purnomo'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '20b. Artikel Firestore berjudul mengandung "koroner" merender content, authorName, dan readDuration aktual',
+      (tester) async {
+        final mockStore = <String, Map<String, dynamic>>{};
+        final art = _makeArticle(
+          id: 'art_2026_koroner_custom',
+          title: 'Deteksi Dini Pembuluh Koroner pada Usia Muda',
+          category: 'Penyakit Jantung',
+          summary: 'Ringkasan skrining koroner modern dari Admin.',
+          content:
+              'Isi artikel koroner resmi dari Firestore.\n\nParagraf kedua panduan klinis koroner.',
+          readDuration: 11,
+          authorName: 'dr. Kartika Sari, Sp.JP',
+        );
+        mockStore[art.id] = art.toFirestore();
+        ArticleService.mockInstance = ArticleService.test(mockStore: mockStore);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: ArticleDetailPage(articleId: 'art_2026_koroner_custom'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Deteksi Dini Pembuluh Koroner pada Usia Muda'),
+          findsOneWidget,
+        );
+        expect(find.text('11 menit baca'), findsOneWidget);
+        expect(find.text('by dr. Kartika Sari, Sp.JP'), findsOneWidget);
+        expect(
+          find.text('Isi artikel koroner resmi dari Firestore.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Paragraf kedua panduan klinis koroner.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Beban Epidemiologi PJK di Indonesia dan Global'),
+          findsNothing,
+        );
+        expect(find.text('Kajian Medis • Triyono et al.'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      '20c. Artikel Firestore berjudul mengandung "olahraga" merender content, authorName, dan readDuration aktual',
+      (tester) async {
+        final mockStore = <String, Map<String, dynamic>>{};
+        final art = _makeArticle(
+          id: 'art_2026_olahraga_custom',
+          title: 'Panduan Olahraga Ringan Pasca Pemasangan Ring',
+          category: 'Olahraga',
+          summary: 'Ringkasan aktivitas olahraga rehabilitasi.',
+          content: 'Konten olahraga rehabilitasi resmi dari Firestore.',
+          readDuration: 9,
+          authorName: 'dr. Hendrawan, Sp.JP',
+        );
+        mockStore[art.id] = art.toFirestore();
+        ArticleService.mockInstance = ArticleService.test(mockStore: mockStore);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: ArticleDetailPage(articleId: 'art_2026_olahraga_custom'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Panduan Olahraga Ringan Pasca Pemasangan Ring'),
+          findsOneWidget,
+        );
+        expect(find.text('9 menit baca'), findsOneWidget);
+        expect(find.text('by dr. Hendrawan, Sp.JP'), findsOneWidget);
+        expect(
+          find.text('Konten olahraga rehabilitasi resmi dari Firestore.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Perubahan Gaya Hidup & Ancaman Penyakit Jantung Modern'),
+          findsNothing,
+        );
+        expect(find.text('Kajian Ilmiah • Eddy Purnomo'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      '20d. Artikel Firestore berjudul mengandung "latihan" merender content, authorName, dan readDuration aktual',
+      (tester) async {
+        final mockStore = <String, Map<String, dynamic>>{};
+        final art = _makeArticle(
+          id: 'art_2026_latihan_custom',
+          title: 'Program Latihan Pernapasan untuk Tekanan Darah',
+          category: 'Pencegahan',
+          summary: 'Ringkasan program latihan harian.',
+          content: 'Konten latihan pernapasan resmi dari Firestore.',
+          readDuration: 14,
+          authorName: 'dr. Rina Hartono, Sp.JP',
+        );
+        mockStore[art.id] = art.toFirestore();
+        ArticleService.mockInstance = ArticleService.test(mockStore: mockStore);
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: ArticleDetailPage(articleId: 'art_2026_latihan_custom'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Program Latihan Pernapasan untuk Tekanan Darah'),
+          findsOneWidget,
+        );
+        expect(find.text('14 menit baca'), findsOneWidget);
+        expect(find.text('by dr. Rina Hartono, Sp.JP'), findsOneWidget);
+        expect(
+          find.text('Konten latihan pernapasan resmi dari Firestore.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Perubahan Gaya Hidup & Ancaman Penyakit Jantung Modern'),
+          findsNothing,
+        );
+        expect(find.text('Kajian Ilmiah • Eddy Purnomo'), findsNothing);
       },
     );
   });

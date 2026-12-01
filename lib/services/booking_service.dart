@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -346,7 +347,9 @@ class BookingService extends ChangeNotifier {
           if (item is Map<String, dynamic>) {
             _bookings.add(DoctorBooking.fromMap(item));
           } else if (item is Map) {
-            _bookings.add(DoctorBooking.fromMap(Map<String, dynamic>.from(item)));
+            _bookings.add(
+              DoctorBooking.fromMap(Map<String, dynamic>.from(item)),
+            );
           }
         }
       } else {
@@ -599,7 +602,12 @@ class BookingService extends ChangeNotifier {
           dateKey.contains(booking.dateKey);
 
       if (matchesDate) {
-        if (checkOverlap(startMinutes, endMinutes, booking.startMinutes, booking.endMinutes)) {
+        if (checkOverlap(
+          startMinutes,
+          endMinutes,
+          booking.startMinutes,
+          booking.endMinutes,
+        )) {
           return true;
         }
       }

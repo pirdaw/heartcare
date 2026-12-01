@@ -249,14 +249,36 @@ class ChatRoom {
 }
 
 class ChatService {
-  ChatService._() {
-    _loadCache();
-    initGlobalChatNotificationListener();
+  ChatService._({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    bool autoInit = true,
+  }) : _firestoreOverride = firestore,
+       _authOverride = auth {
+    if (autoInit) {
+      _loadCache();
+      initGlobalChatNotificationListener();
+    }
   }
+
+  /// Constructor terisolasi untuk unit test offline.
+  @visibleForTesting
+  factory ChatService.forTesting({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    bool autoInit = false,
+  }) {
+    return ChatService._(firestore: firestore, auth: auth, autoInit: autoInit);
+  }
+
   static final ChatService instance = ChatService._();
 
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
-  FirebaseAuth get _auth => FirebaseAuth.instance;
+  final FirebaseFirestore? _firestoreOverride;
+  final FirebaseAuth? _authOverride;
+
+  FirebaseFirestore get _firestore =>
+      _firestoreOverride ?? FirebaseFirestore.instance;
+  FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
   // In-memory instant message cache
   final Map<String, List<ChatMessage>> _localMessages = {};
@@ -283,8 +305,9 @@ class ChatService {
     _activeRole = clean;
     CallService.instance.setActiveRole(clean);
     if (clean.isEmpty) {
-      _incomingChatSub?.cancel();
-      _incomingChatSub = null;
+      stopGlobalChatNotificationListener();
+    } else if (_authSubscription != null || _incomingChatSub != null) {
+      _startFirestoreChatsListener();
     }
     debugPrint(
       '[ChatService] Active portal role disetel ke: $_activeRole (Session: $instanceSessionId)',
@@ -293,16 +316,33 @@ class ChatService {
 
   StreamSubscription? _incomingChatSub;
   StreamSubscription? _authSubscription;
+  String? _listeningUid;
+  String? _listeningRole;
   final Set<String> _notifiedMessageKeys = {};
   DateTime _listenerStartTime = DateTime.now();
 
-  /// Mengaktifkan listener notifikasi chat real-time yang bekerja lintas port Chrome & perangkat
+  void stopGlobalChatNotificationListener() {
+    _incomingChatSub?.cancel();
+    _incomingChatSub = null;
+    _listeningUid = null;
+    _listeningRole = null;
+  }
+
+  void dispose() {
+    _authSubscription?.cancel();
+    _authSubscription = null;
+    stopGlobalChatNotificationListener();
+  }
+
+  /// Mengaktifkan listener notifikasi chat real-time yang terikat peserta & UID aktif.
   void initGlobalChatNotificationListener() {
     _authSubscription?.cancel();
     try {
       _authSubscription = _auth.authStateChanges().listen((user) {
-        if (user != null) {
+        if (user != null && user.uid.trim().isNotEmpty) {
           _startFirestoreChatsListener();
+        } else {
+          stopGlobalChatNotificationListener();
         }
       });
     } catch (_) {}
@@ -311,34 +351,62 @@ class ChatService {
   }
 
   void _startFirestoreChatsListener() {
-    if (_incomingChatSub != null) {
-      _incomingChatSub!.cancel();
-      _incomingChatSub = null;
+    String currentUid = '';
+    try {
+      currentUid = _auth.currentUser?.uid.trim() ?? '';
+    } catch (_) {}
+
+    if (currentUid.isEmpty ||
+        (_activeRole != 'patient' && _activeRole != 'doctor')) {
+      stopGlobalChatNotificationListener();
+      return;
     }
 
+    if (_incomingChatSub != null &&
+        _listeningUid == currentUid &&
+        _listeningRole == _activeRole) {
+      return;
+    }
+
+    stopGlobalChatNotificationListener();
+    _listeningUid = currentUid;
+    _listeningRole = _activeRole;
     _listenerStartTime = DateTime.now().subtract(const Duration(seconds: 2));
 
     try {
       debugPrint(
-        '[ChatService] Memulai listener chat real-time (Session: $instanceSessionId, Role: $_activeRole)...',
+        '[ChatService] Memulai listener chat peserta (Session: $instanceSessionId, Role: $_activeRole)...',
       );
-      _incomingChatSub = _firestore
-          .collection('chats')
-          .snapshots()
-          .listen(
-            (snapshot) {
-              _handleIncomingChatsSnapshot(snapshot);
-            },
-            onError: (err) {
-              debugPrint('[ChatService] Info listener chat: $err');
-            },
-          );
+      final query = _activeRole == 'doctor'
+          ? _firestore
+                .collection('chats')
+                .where('doctorId', isEqualTo: currentUid)
+          : _firestore
+                .collection('chats')
+                .where('patientId', isEqualTo: currentUid);
+
+      _incomingChatSub = query.snapshots().listen(
+        (snapshot) {
+          _handleIncomingChatsSnapshot(snapshot);
+        },
+        onError: (err) {
+          debugPrint('[ChatService] Info listener chat: $err');
+        },
+      );
     } catch (e) {
+      _listeningUid = null;
+      _listeningRole = null;
       debugPrint('[ChatService] Exception starting chat listener: $e');
     }
   }
 
   void _handleIncomingChatsSnapshot(QuerySnapshot snapshot) {
+    String currentUid = '';
+    try {
+      currentUid = _auth.currentUser?.uid.trim() ?? '';
+    } catch (_) {}
+    if (currentUid.isEmpty) return;
+
     for (final change in snapshot.docChanges) {
       if (change.type != DocumentChangeType.added &&
           change.type != DocumentChangeType.modified) {
@@ -349,26 +417,56 @@ class ChatService {
       final data = doc.data() as Map<String, dynamic>?;
       if (data == null) continue;
 
+      final pId = (data['patientId'] as String? ?? '').trim();
+      final dId = (data['doctorId'] as String? ?? '').trim();
+      if (pId != currentUid && dId != currentUid) {
+        continue;
+      }
+
       // Pantau sinyal panggilan masuk ganda via chats
       final callSession = data['callSession'] as Map<String, dynamic>?;
       if (callSession != null) {
         CallService.instance.handleIncomingCallFromChat(callSession, doc.id);
       }
 
-      final lastMessage = (data['lastMessage'] as String? ?? '').trim();
+      final rawLastMsg = data['lastMessage'];
+      final lastMessage = (rawLastMsg is String ? rawLastMsg : '').trim();
       if (lastMessage.isEmpty) continue;
 
-      final lastSenderRole = (data['lastSenderRole'] as String? ?? '')
-          .trim()
-          .toLowerCase();
-      // Abaikan status baca pesan
-      if (lastSenderRole.contains('read') || lastSenderRole.isEmpty) {
+      final lastSenderRole =
+          (data['lastSenderRole'] is String
+                  ? data['lastSenderRole'] as String
+                  : '')
+              .trim()
+              .toLowerCase();
+      // Abaikan status baca pesan dan role yang tidak dikenal
+      if (lastSenderRole != 'doctor' && lastSenderRole != 'patient') {
         continue;
       }
 
-      final senderSessionId = (data['senderSessionId'] as String? ?? '').trim();
-      final lastSenderId = (data['lastSenderId'] as String? ?? '').trim();
-      final currentUid = _auth.currentUser?.uid ?? '';
+      final patientId =
+          (data['patientId'] is String ? data['patientId'] as String : '')
+              .trim();
+      final doctorId =
+          (data['doctorId'] is String ? data['doctorId'] as String : '').trim();
+      final senderSessionId =
+          (data['senderSessionId'] is String
+                  ? data['senderSessionId'] as String
+                  : '')
+              .trim();
+      final lastSenderId =
+          (data['lastSenderId'] is String ? data['lastSenderId'] as String : '')
+              .trim();
+
+      // Defense-in-depth: cocokkan lastSenderId dengan ID peserta peran yang diklaim
+      if (lastSenderRole == 'doctor' &&
+          (doctorId.isEmpty || lastSenderId != doctorId)) {
+        continue;
+      }
+      if (lastSenderRole == 'patient' &&
+          (patientId.isEmpty || lastSenderId != patientId)) {
+        continue;
+      }
 
       // 1. CEK IDENTITAS PENGIRIM:
       // Jika dikirim dari tab/port browser ini, JANGAN beri notifikasi ke pengirim sendiri!
@@ -516,15 +614,17 @@ class ChatService {
         ? doctorId
         : _cleanId(doctorName);
 
-    // Jika doctorId tidak dioper atau berupa nama, coba cari UID dokter asli di Firestore
+    // Jika doctorId tidak dioper atau berupa nama, cari di koleksi direktori /doctors yang diizinkan Rules
     if (doctorId == null || doctorId.isEmpty || doctorId == doctorName) {
       try {
         final targetDocName = cleanDoctorName(doctorName);
         if (targetDocName.isNotEmpty) {
-          final usersSnap = await _firestore.collection('users').get();
-          for (final doc in usersSnap.docs) {
+          final doctorsSnap = await DoctorService.verifiedActiveDoctorsQuery(
+            _firestore,
+          ).get();
+          for (final doc in doctorsSnap.docs) {
             final data = doc.data();
-            if (DoctorService.isDoctorDocument(data)) {
+            if (DoctorService.isRealDoctorAccount(data, doc.id)) {
               final dName =
                   (data['nama'] as String? ?? data['name'] as String? ?? '');
               final cleanDName = cleanDoctorName(dName);
@@ -580,48 +680,36 @@ class ChatService {
         docSnap = await chatDocRef.get();
       } catch (_) {}
 
+      final currentUid = currentUser?.uid.trim() ?? '';
+      final bool isPatientCreator =
+          currentUid.isNotEmpty &&
+          resolvedPatientId.isNotEmpty &&
+          resolvedDoctorId.isNotEmpty &&
+          resolvedPatientId != resolvedDoctorId &&
+          currentUid == resolvedPatientId;
+
       if (docSnap == null || !docSnap.exists) {
-        await chatDocRef.set({
-          'chatId': chatId,
-          'patientId': resolvedPatientId,
-          'patientName': resolvedPatientName,
-          'patientPhoto': patientPhoto ?? '',
-          'doctorId': resolvedDoctorId,
-          'doctorName': doctorName,
-          'doctorPhoto': doctorPhoto,
-          'doctorSpecialty': doctorSpecialty,
-          'lastMessage':
-              'Halo $resolvedPatientName, Selamat datang di layanan konsultasi HeartCare. Ada yang bisa saya bantu?',
-          'lastMessageTime': FieldValue.serverTimestamp(),
-          'lastMessageLocalTime': now.millisecondsSinceEpoch,
-          'lastSenderRole': 'doctor',
-          'lastSenderId': resolvedDoctorId,
-          'unreadCountDoctor': 0,
-          'unreadCountPatient': 0,
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-
-        // Buat pesan sambutan awal otomatis dari dokter
-        final initialMsgRef = chatDocRef
-            .collection('messages')
-            .doc('welcome_msg');
-        final welcomeMsg = {
-          'id': 'welcome_msg',
-          'senderId': resolvedDoctorId,
-          'senderRole': 'doctor',
-          'senderName': doctorName,
-          'message':
-              'Halo $resolvedPatientName, Selamat datang di layanan konsultasi HeartCare!\nSaya $doctorName, ada yang bisa saya bantu hari ini?',
-          'attachmentType': null,
-          'imagePath': null,
-          'timestamp': FieldValue.serverTimestamp(),
-          'localTimestamp': now.millisecondsSinceEpoch,
-          'clientTime': timeStr,
-          'isRead': false,
-        };
-
-        await initialMsgRef.set(welcomeMsg, SetOptions(merge: true));
+        if (isPatientCreator) {
+          await chatDocRef.set({
+            'chatId': chatId,
+            'patientId': resolvedPatientId,
+            'patientName': resolvedPatientName,
+            'patientPhoto': patientPhoto ?? '',
+            'doctorId': resolvedDoctorId,
+            'doctorName': doctorName,
+            'doctorPhoto': doctorPhoto,
+            'doctorSpecialty': doctorSpecialty,
+            'lastMessage': '',
+            'lastMessageTime': FieldValue.serverTimestamp(),
+            'lastMessageLocalTime': now.millisecondsSinceEpoch,
+            'lastSenderRole': 'patient',
+            'lastSenderId': currentUid,
+            'unreadCountDoctor': 0,
+            'unreadCountPatient': 0,
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
 
         _addLocalMessage(
           chatId,
@@ -638,28 +726,30 @@ class ChatService {
           ),
         );
       } else {
-        // Dokumen chat sudah ada: periksa apakah ada update foto atau nama pasien terbaru
-        final existingData = docSnap.data();
-        final currentPhotoInDoc =
-            (existingData?['patientPhoto'] as String?)?.trim() ?? '';
-        final currentNameInDoc =
-            (existingData?['patientName'] as String?)?.trim() ?? '';
+        // Dokumen chat sudah ada: perbarui foto/nama pasien hanya jika pemanggil adalah pasien pemilik
+        if (currentUid == resolvedPatientId) {
+          final existingData = docSnap.data();
+          final currentPhotoInDoc =
+              (existingData?['patientPhoto'] as String?)?.trim() ?? '';
+          final currentNameInDoc =
+              (existingData?['patientName'] as String?)?.trim() ?? '';
 
-        final Map<String, dynamic> updates = {};
-        if (patientPhoto != null &&
-            patientPhoto.trim().isNotEmpty &&
-            patientPhoto.trim() != currentPhotoInDoc) {
-          updates['patientPhoto'] = patientPhoto.trim();
-        }
-        if (patientName != null &&
-            patientName.trim().isNotEmpty &&
-            patientName.trim() != currentNameInDoc) {
-          updates['patientName'] = patientName.trim();
-        }
+          final Map<String, dynamic> updates = {};
+          if (patientPhoto != null &&
+              patientPhoto.trim().isNotEmpty &&
+              patientPhoto.trim() != currentPhotoInDoc) {
+            updates['patientPhoto'] = patientPhoto.trim();
+          }
+          if (patientName != null &&
+              patientName.trim().isNotEmpty &&
+              patientName.trim() != currentNameInDoc) {
+            updates['patientName'] = patientName.trim();
+          }
 
-        if (updates.isNotEmpty) {
-          updates['updatedAt'] = FieldValue.serverTimestamp();
-          await chatDocRef.set(updates, SetOptions(merge: true));
+          if (updates.isNotEmpty) {
+            updates['updatedAt'] = FieldValue.serverTimestamp();
+            await chatDocRef.update(updates);
+          }
         }
 
         // Perbarui memory cache ruangan jika ada foto terbaru
@@ -764,9 +854,14 @@ class ChatService {
     } catch (_) {}
 
     try {
-      await _firestore.collection('chats').doc(chatId).set({
+      String authUid = '';
+      try {
+        authUid = _auth.currentUser?.uid.trim() ?? '';
+      } catch (_) {}
+      if (authUid.isEmpty || _activeRole == 'doctor') return;
+      await _firestore.collection('chats').doc(chatId).update({
         'hasInitialBotReplied': true,
-      }, SetOptions(merge: true));
+      });
     } catch (_) {}
   }
 
@@ -946,84 +1041,128 @@ class ChatService {
       time: timeStr,
     );
 
-    // 3. Simpan ke Firestore secara background
+    // 3. Simpan ke Firestore secara background jika terautentikasi dan role valid
     bool isCloudSuccess = false;
-    try {
-      final msgRef = _firestore
-          .collection('chats')
-          .doc(chatId)
-          .collection('messages')
-          .doc(msgId);
+    final authUid = (currentUser?.uid ?? '').trim();
+    final isSpoofedDoctorReplyFromPatient =
+        senderRole == 'doctor' &&
+        (_activeRole != 'doctor' ||
+            ((doctorId ?? '').trim().isNotEmpty &&
+                doctorId!.trim() != authUid));
+    final isSpoofedPatientFromDoctor =
+        senderRole == 'patient' &&
+        (_activeRole == 'doctor' ||
+            ((patientId ?? '').trim().isNotEmpty &&
+                patientId!.trim() != authUid));
+    final isValidSenderRole = senderRole == 'patient' || senderRole == 'doctor';
 
-      await msgRef.set({
-        'id': msgId,
-        'senderId': senderId,
-        'senderRole': senderRole,
-        'senderName': senderName,
-        'message': message,
-        'attachmentType': attachmentType,
-        'imagePath': imagePath,
-        'timestamp': FieldValue.serverTimestamp(),
-        'localTimestamp': now.millisecondsSinceEpoch,
-        'clientTime': timeStr,
-        'isRead': false,
-      });
+    if (authUid.isNotEmpty &&
+        isValidSenderRole &&
+        !isSpoofedDoctorReplyFromPatient &&
+        !isSpoofedPatientFromDoctor) {
+      try {
+        final roomRef = _firestore.collection('chats').doc(chatId);
+        final msgRef = roomRef.collection('messages').doc(msgId);
 
-      // Update ringkasan ruang chat (lengkap dengan data pasien & dokter)
-      final Map<String, dynamic> roomPayload = {
-        'chatId': chatId,
-        'lastMessage': snippet,
-        'lastMessageTime': FieldValue.serverTimestamp(),
-        'lastMessageLocalTime': now.millisecondsSinceEpoch,
-        'lastSenderRole': senderRole,
-        'lastSenderId': senderId,
-        'lastSenderName': senderName,
-        'lastMessageId': msgId,
-        'senderSessionId': instanceSessionId,
-        'updatedAt': FieldValue.serverTimestamp(),
-        if (senderRole == 'patient')
-          'unreadCountDoctor': FieldValue.increment(1),
-        if (senderRole == 'doctor')
-          'unreadCountPatient': FieldValue.increment(1),
-      };
+        final resolvedPId = (patientId ?? existingRoom?.patientId ?? '').trim();
+        final resolvedDId = (doctorId ?? existingRoom?.doctorId ?? '').trim();
+        final roomSnap = await roomRef.get();
 
-      if (existingRoom != null) {
-        roomPayload['patientId'] = existingRoom.patientId;
-        roomPayload['patientName'] = existingRoom.patientName;
-        roomPayload['patientPhoto'] = resolvedPhoto;
-        roomPayload['doctorId'] = existingRoom.doctorId;
-        roomPayload['doctorName'] = existingRoom.doctorName;
-        roomPayload['doctorPhoto'] = existingRoom.doctorPhoto;
-        roomPayload['doctorSpecialty'] = existingRoom.doctorSpecialty;
-      } else {
-        if (patientId != null && patientId.isNotEmpty) {
-          roomPayload['patientId'] = patientId;
+        final Map<String, dynamic> updatePayload = {
+          'lastMessage': snippet,
+          'lastMessageTime': FieldValue.serverTimestamp(),
+          'lastMessageLocalTime': now.millisecondsSinceEpoch,
+          'lastSenderRole': senderRole,
+          'lastSenderId': authUid,
+          'lastSenderName': senderName,
+          'lastMessageId': msgId,
+          'senderSessionId': instanceSessionId,
+          'updatedAt': FieldValue.serverTimestamp(),
+          if (senderRole == 'patient')
+            'unreadCountDoctor': FieldValue.increment(1),
+          if (senderRole == 'doctor')
+            'unreadCountPatient': FieldValue.increment(1),
+        };
+
+        if (senderRole == 'patient') {
+          final pNameVal =
+              (patientName != null && patientName.trim().isNotEmpty)
+              ? patientName.trim()
+              : (existingRoom?.patientName ?? '').trim();
+          if (pNameVal.isNotEmpty) {
+            updatePayload['patientName'] = pNameVal;
+          }
+          if (resolvedPhoto.trim().isNotEmpty) {
+            updatePayload['patientPhoto'] = resolvedPhoto.trim();
+          }
+        } else {
+          final dNameVal = (doctorName != null && doctorName.trim().isNotEmpty)
+              ? doctorName.trim()
+              : (existingRoom?.doctorName ?? '').trim();
+          if (dNameVal.isNotEmpty) {
+            updatePayload['doctorName'] = dNameVal;
+          }
+          if (existingRoom != null) {
+            if (existingRoom.doctorPhoto.trim().isNotEmpty) {
+              updatePayload['doctorPhoto'] = existingRoom.doctorPhoto.trim();
+            }
+            if (existingRoom.doctorSpecialty.trim().isNotEmpty) {
+              updatePayload['doctorSpecialty'] = existingRoom.doctorSpecialty
+                  .trim();
+            }
+          }
         }
-        if (patientName != null && patientName.isNotEmpty) {
-          roomPayload['patientName'] = patientName;
+
+        if (!roomSnap.exists) {
+          if (resolvedPId.isEmpty ||
+              resolvedDId.isEmpty ||
+              resolvedPId == resolvedDId ||
+              authUid != resolvedPId) {
+            return false;
+          }
+          await roomRef.set({
+            ...updatePayload,
+            'chatId': chatId,
+            'patientId': resolvedPId,
+            'doctorId': resolvedDId,
+            if ((doctorName ?? existingRoom?.doctorName ?? '')
+                .trim()
+                .isNotEmpty)
+              'doctorName': (doctorName ?? existingRoom?.doctorName ?? '')
+                  .trim(),
+            if ((existingRoom?.doctorPhoto ?? '').trim().isNotEmpty)
+              'doctorPhoto': existingRoom!.doctorPhoto.trim(),
+            if ((existingRoom?.doctorSpecialty ?? '').trim().isNotEmpty)
+              'doctorSpecialty': existingRoom!.doctorSpecialty.trim(),
+            'unreadCountDoctor': 1,
+            'unreadCountPatient': 0,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          await roomRef.update(updatePayload);
         }
-        if (resolvedPhoto.isNotEmpty) {
-          roomPayload['patientPhoto'] = resolvedPhoto;
-        }
-        if (doctorId != null && doctorId.isNotEmpty) {
-          roomPayload['doctorId'] = doctorId;
-        }
-        if (doctorName != null && doctorName.isNotEmpty) {
-          roomPayload['doctorName'] = doctorName;
-        }
+
+        await msgRef.set({
+          'id': msgId,
+          'senderId': authUid,
+          'senderRole': senderRole,
+          'senderName': senderName,
+          'message': message,
+          'attachmentType': attachmentType,
+          'imagePath': imagePath,
+          'timestamp': FieldValue.serverTimestamp(),
+          'localTimestamp': now.millisecondsSinceEpoch,
+          'clientTime': timeStr,
+          'isRead': false,
+        });
+
+        isCloudSuccess = true;
+        debugPrint('[ChatService] Sukses kirim pesan ke Firestore: $chatId');
+      } catch (e) {
+        debugPrint(
+          '[ChatService] sendMessage Firestore warning (tersimpan di lokal): $e',
+        );
       }
-
-      await _firestore
-          .collection('chats')
-          .doc(chatId)
-          .set(roomPayload, SetOptions(merge: true));
-
-      isCloudSuccess = true;
-      debugPrint('[ChatService] Sukses kirim pesan ke Firestore: $chatId');
-    } catch (e) {
-      debugPrint(
-        '[ChatService] sendMessage Firestore warning (tersimpan di lokal): $e',
-      );
     }
 
     return isCloudSuccess;
@@ -1064,19 +1203,25 @@ class ChatService {
       }
     }
 
-    // 2. Perbarui dokumen chats di Firestore
+    // 2. Perbarui dokumen chats di Firestore milik pasien terautentikasi
     try {
+      String authUid = '';
+      try {
+        authUid = _auth.currentUser?.uid.trim() ?? '';
+      } catch (_) {}
+      if (authUid.isEmpty || authUid != patientId.trim()) return;
+
       final querySnap = await _firestore
           .collection('chats')
-          .where('patientId', isEqualTo: patientId)
+          .where('patientId', isEqualTo: authUid)
           .get()
           .timeout(const Duration(seconds: 4));
 
       for (final doc in querySnap.docs) {
-        await doc.reference.set({
+        await doc.reference.update({
           'patientPhoto': newPhoto,
           'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        });
       }
     } catch (e) {
       debugPrint('[ChatService] updatePatientPhotoInAllChats error: $e');
@@ -1266,9 +1411,13 @@ class ChatService {
     String doctorName, {
     String? doctorId,
   }) async* {
-    final effectiveId = (doctorId != null && doctorId.isNotEmpty)
-        ? doctorId
-        : FirebaseAuth.instance.currentUser?.uid;
+    String currentUid = '';
+    try {
+      currentUid = _auth.currentUser?.uid.trim() ?? '';
+    } catch (_) {}
+    final effectiveId = currentUid.isNotEmpty
+        ? currentUid
+        : (doctorId ?? '').trim();
 
     // 1. Emit data lokal seketika pada milidetik ke-0 agar dokter dashboard tidak loading
     yield _filterDoctorRooms(
@@ -1277,9 +1426,17 @@ class ChatService {
       doctorId: effectiveId,
     );
 
-    // 2. Stream real-time Firestore secara langsung dari koleksi 'chats'
+    if (effectiveId.isEmpty) {
+      return;
+    }
+
+    // 2. Stream real-time Firestore dibatasi query doctorId sesuai Rules Stage 1B-1.2B
     try {
-      await for (final snapshot in _firestore.collection('chats').snapshots()) {
+      await for (final snapshot
+          in _firestore
+              .collection('chats')
+              .where('doctorId', isEqualTo: effectiveId)
+              .snapshots()) {
         final Map<String, ChatRoom> map = {};
 
         // Inisialisasi dari cache lokal
@@ -1390,17 +1547,26 @@ class ChatService {
         );
       }
 
+      String authUid = '';
+      try {
+        authUid = _auth.currentUser?.uid.trim() ?? '';
+      } catch (_) {}
+      if (authUid.isEmpty ||
+          (currentRole != 'doctor' && currentRole != 'patient')) {
+        return;
+      }
+
       final roomRef = _firestore.collection('chats').doc(chatId);
       if (currentRole == 'doctor') {
-        await roomRef.set({
+        await roomRef.update({
           'unreadCountDoctor': 0,
           'lastSenderRole': 'doctor_read',
-        }, SetOptions(merge: true));
+        });
       } else {
-        await roomRef.set({
+        await roomRef.update({
           'unreadCountPatient': 0,
           'lastSenderRole': 'patient_read',
-        }, SetOptions(merge: true));
+        });
       }
     } catch (_) {}
   }

@@ -344,7 +344,9 @@ void main() {
         // Harus ada snackbar kegagalan jujur
         expect(find.textContaining('Gagal menerbitkan artikel'), findsOneWidget);
         expect(
-          find.textContaining('dinonaktifkan pada Stage 3C-1'),
+          find.textContaining(
+            'Operasi tulis untuk layanan artikel dinonaktifkan pada instance pengujian ini.',
+          ),
           findsOneWidget,
         );
 
@@ -490,7 +492,9 @@ void main() {
         // Pesan gagal jujur ditampilkan
         expect(find.textContaining('Gagal mengarsipkan artikel'), findsOneWidget);
         expect(
-          find.textContaining('dinonaktifkan pada Stage 3C-1'),
+          find.textContaining(
+            'Operasi tulis untuk layanan artikel dinonaktifkan pada instance pengujian ini.',
+          ),
           findsOneWidget,
         );
 
@@ -777,6 +781,114 @@ void main() {
         expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
         expect(find.byType(Image), findsNothing);
         expect(find.text('Pratinjau Tanpa Gambar'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '15. Dialog konfirmasi Arsipkan & aksi kartu/pratinjau konsisten dengan lifecycle Rules (tanpa reaktivasi archived)',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final now = DateTime(2026, 11, 12, 8, 0);
+        final mockStore = <String, Map<String, dynamic>>{
+          'art_sync_draft': _rawArticleDoc(
+            title: 'Sinkronisasi Draft',
+            status: 'draft',
+            createdAt: now,
+            updatedAt: now.add(const Duration(minutes: 3)),
+          ),
+          'art_sync_pub': _rawArticleDoc(
+            title: 'Sinkronisasi Published',
+            status: 'published',
+            createdAt: now,
+            publishedAt: now,
+            updatedAt: now.add(const Duration(minutes: 2)),
+          ),
+          'art_sync_arc': _rawArticleDoc(
+            title: 'Sinkronisasi Archived',
+            status: 'archived',
+            createdAt: now,
+            publishedAt: now,
+            updatedAt: now.add(const Duration(minutes: 1)),
+          ),
+        };
+        ArticleService.mockInstance = ArticleService.test(
+          isWriteEnabled: true,
+          mockStore: mockStore,
+        );
+
+        await tester.pumpWidget(buildTestable(const ArticleManagementScreen()));
+        await tester.pumpAndSettle();
+
+        final draftCard = find.ancestor(
+          of: find.text('Sinkronisasi Draft'),
+          matching: find.byType(ArticleCardItem),
+        );
+        final pubCard = find.ancestor(
+          of: find.text('Sinkronisasi Published'),
+          matching: find.byType(ArticleCardItem),
+        );
+        final arcCard = find.ancestor(
+          of: find.text('Sinkronisasi Archived'),
+          matching: find.byType(ArticleCardItem),
+        );
+
+        // Draft: Pratinjau, Edit, Terbitkan (tanpa Arsipkan & Hapus)
+        expect(find.descendant(of: draftCard, matching: find.text('Pratinjau')), findsOneWidget);
+        expect(find.descendant(of: draftCard, matching: find.text('Edit')), findsOneWidget);
+        expect(find.descendant(of: draftCard, matching: find.text('Terbitkan')), findsOneWidget);
+        expect(find.descendant(of: draftCard, matching: find.text('Arsipkan')), findsNothing);
+        expect(find.descendant(of: draftCard, matching: find.text('Hapus')), findsNothing);
+
+        // Published: Pratinjau, Edit, Arsipkan (tanpa Terbitkan & Hapus)
+        expect(find.descendant(of: pubCard, matching: find.text('Pratinjau')), findsOneWidget);
+        expect(find.descendant(of: pubCard, matching: find.text('Edit')), findsOneWidget);
+        expect(find.descendant(of: pubCard, matching: find.text('Arsipkan')), findsOneWidget);
+        expect(find.descendant(of: pubCard, matching: find.text('Terbitkan')), findsNothing);
+        expect(find.descendant(of: pubCard, matching: find.text('Hapus')), findsNothing);
+
+        // Archived: Pratinjau, Edit, Hapus (tanpa Terbitkan & Arsipkan)
+        expect(find.descendant(of: arcCard, matching: find.text('Pratinjau')), findsOneWidget);
+        expect(find.descendant(of: arcCard, matching: find.text('Edit')), findsOneWidget);
+        expect(find.descendant(of: arcCard, matching: find.text('Hapus')), findsOneWidget);
+        expect(find.descendant(of: arcCard, matching: find.text('Terbitkan')), findsNothing);
+        expect(find.descendant(of: arcCard, matching: find.text('Arsipkan')), findsNothing);
+
+        // Dialog konfirmasi Arsipkan tidak menjanjikan reaktivasi
+        await tester.tap(find.descendant(of: pubCard, matching: find.text('Arsipkan')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(CustomConfirmationDialog), findsOneWidget);
+        expect(find.textContaining('mengaktifkannya kembali'), findsNothing);
+        expect(
+          find.textContaining('tidak dapat dikembalikan ke draf atau diterbitkan kembali'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Batal'));
+        await tester.pumpAndSettle();
+
+        // ArticlePreviewPage untuk archived tidak boleh menampilkan tombol Terbitkan
+        final archivedModel = AdminArticleModel.fromMap(
+          mockStore['art_sync_arc']!,
+          id: 'art_sync_arc',
+        );
+        await tester.pumpWidget(
+          buildTestable(
+            ArticlePreviewPage(
+              article: archivedModel,
+              isDraftPreview: true,
+              onPublishFromPreview: () {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Terbitkan'), findsNothing);
+        expect(find.text('Diarsipkan'), findsOneWidget);
       },
     );
   });

@@ -58,16 +58,16 @@ class _EditArticlePageState extends State<EditArticlePage> {
     final currentStatus = _originalArticle?.status;
     switch (currentStatus) {
       case 'draft':
-        // Draft tidak boleh langsung diubah ke archived
+        // Draft hanya dapat tetap draft atau dipublikasikan
         return const ['draft', 'published'];
       case 'published':
-        // Published tidak boleh diubah ke archived melalui dropdown (gunakan aksi Archive dengan konfirmasi)
-        return const ['published', 'draft'];
+        // Published tidak boleh dikembalikan ke draft; pengarsipan dilakukan via aksi Arsipkan dengan konfirmasi
+        return const ['published'];
       case 'archived':
-        // Archived tidak boleh diterbitkan kembali melalui dropdown
-        return const ['archived', 'draft'];
+        // Archived hanya boleh tetap archived (tidak dapat kembali ke draft atau published)
+        return const ['archived'];
       default:
-        return _statuses;
+        return const ['draft', 'published'];
     }
   }
 
@@ -75,16 +75,36 @@ class _EditArticlePageState extends State<EditArticlePage> {
     required String fromStatus,
     required String toStatus,
   }) {
-    if (fromStatus == 'draft' && toStatus == 'archived') {
-      return 'Artikel berstatus draf tidak dapat langsung diarsipkan.';
+    if (fromStatus == 'draft') {
+      if (toStatus == 'draft' || toStatus == 'published') return null;
+      if (toStatus == 'archived') {
+        return 'Artikel berstatus draf tidak dapat langsung diarsipkan.';
+      }
+      return 'Transisi status dari draf ke "$toStatus" tidak diizinkan.';
     }
-    if (fromStatus == 'published' && toStatus == 'archived') {
-      return 'Gunakan aksi Arsipkan pada katalog artikel untuk mengarsipkan artikel terbit.';
+    if (fromStatus == 'published') {
+      if (toStatus == 'published') return null;
+      if (toStatus == 'draft') {
+        return 'Artikel yang sudah diterbitkan tidak dapat dikembalikan ke draf.';
+      }
+      if (toStatus == 'archived') {
+        return 'Gunakan aksi Arsipkan pada katalog artikel untuk mengarsipkan artikel terbit.';
+      }
+      return 'Transisi status dari diterbitkan ke "$toStatus" tidak diizinkan.';
     }
-    if (fromStatus == 'archived' && toStatus == 'published') {
-      return 'Artikel yang diarsipkan tidak dapat diterbitkan kembali melalui editor ini.';
+    if (fromStatus == 'archived') {
+      if (toStatus == 'archived') return null;
+      if (toStatus == 'draft') {
+        return 'Artikel yang diarsipkan tidak dapat dikembalikan ke draf.';
+      }
+      if (toStatus == 'published') {
+        return 'Artikel yang diarsipkan tidak dapat diterbitkan kembali melalui editor ini.';
+      }
+      return 'Transisi status dari arsip ke "$toStatus" tidak diizinkan.';
     }
-    return null;
+    return toStatus == fromStatus
+        ? null
+        : 'Transisi status dari "$fromStatus" ke "$toStatus" tidak diizinkan.';
   }
 
   @override

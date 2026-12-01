@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../pages/admin/models/admin_models.dart';
@@ -10,21 +11,24 @@ import 'auth_service.dart';
 /// Lapisan akses data tunggal untuk seluruh operasi artikel edukasi kesehatan HeartCare
 /// pada koleksi Firestore `articles/{articleId}`.
 ///
-/// Pada Stage 3C-1:
-/// - Fondasi read, parsing model, dan validasi diaktifkan penuh.
-/// - Seluruh operasi tulis ke Firestore production DIKUNCI (`isWriteEnabled = false`)
-///   untuk mencegah modifikasi tanpa sengaja pada database Firebase production.
-/// - Pengujian dapat mengaktifkan `isWriteEnabled = true` hanya melalui instance test/mock.
+/// Seluruh operasi tulis (`create`, `update`, `publish`, `archive`, `delete`) wajib
+/// melewati verifikasi Firebase Custom Claims `admin == true` sebelum menyentuh Firestore.
 class ArticleService {
   ArticleService._({
     this.firestore,
-    this.isWriteEnabled = false,
+    this.isWriteEnabled = true,
     this.mockStore,
-  });
+    FirebaseAuth? auth,
+    bool enforceAdminClaim = false,
+    Future<bool> Function()? adminVerifier,
+  }) : _authOverride = auth,
+       _enforceAdminClaim = enforceAdminClaim,
+       _adminVerifier = adminVerifier;
 
   /// Singleton instance default untuk aplikasi produksi HeartCare.
-  /// Memiliki `isWriteEnabled = false` secara permanen pada Stage 3C-1 & 3C-2.
-  static final ArticleService _defaultInstance = ArticleService._();
+  static final ArticleService _defaultInstance = ArticleService._(
+    isWriteEnabled: true,
+  );
   static ArticleService? _mockInstance;
 
   /// Instance aktif ArticleService (dapat di-override pada pengujian widget)
@@ -36,14 +40,22 @@ class ArticleService {
   /// Instance Firestore (hanya digunakan jika `mockStore` bernilai null)
   final FirebaseFirestore? firestore;
 
-  /// Penjaga keamanan tulis: jika false, operasi create/update/delete melempar StateError
+  /// Penjaga tulis untuk pengujian terisolasi (`ArticleService.test(isWriteEnabled: false)`).
   final bool isWriteEnabled;
 
   /// In-memory mock store terisolasi untuk unit testing tanpa koneksi Firebase
   final Map<String, Map<String, dynamic>>? mockStore;
 
+  final FirebaseAuth? _authOverride;
+  final bool _enforceAdminClaim;
+  final Future<bool> Function()? _adminVerifier;
+
   FirebaseFirestore get _effectiveFirestore =>
       firestore ?? FirebaseFirestore.instance;
+
+  User? get _effectiveUser => _authOverride != null
+      ? _authOverride.currentUser
+      : AuthService.instance.currentUser;
 
   // ===========================================================================
   // IDENTIFIER & DUMMY ARTIKEL GUARDS
@@ -77,9 +89,23 @@ class ArticleService {
 
   /// Memverifikasi hak akses administratif berdasarkan Firebase Custom Claim `admin == true`.
   /// TIDAK PERNAH mempercayai atribut Firestore `role: admin` atau input client.
-  Future<bool> verifyAdminAccess() async {
+  Future<bool> verifyAdminAccess({bool forceRefresh = false}) async {
     try {
-      final role = await AuthService.instance.getUserRoleType();
+      if (_adminVerifier != null) {
+        return await _adminVerifier();
+      }
+      if (_authOverride != null) {
+        final user = _authOverride.currentUser;
+        if (user == null) return false;
+        final tokenResult = await user.getIdTokenResult(forceRefresh);
+        if (_authOverride.currentUser?.uid != user.uid) {
+          return false;
+        }
+        return tokenResult.claims?['admin'] == true;
+      }
+      final role = await AuthService.instance.getUserRoleType(
+        forceRefresh: forceRefresh,
+      );
       return role == UserRole.admin;
     } catch (e) {
       debugPrint(
@@ -125,10 +151,14 @@ class ArticleService {
         query = query.limit(limit);
       }
 
-      final snapshot = await query.get();
-      articles = snapshot.docs
-          .map((doc) => AdminArticleModel.fromFirestore(doc))
-          .toList();
+      try {
+        final snapshot = await query.get();
+        articles = snapshot.docs
+            .map((doc) => AdminArticleModel.fromFirestore(doc))
+            .toList();
+      } on FirebaseException catch (e) {
+        throw _mapFirebaseException('memuat artikel terpublikasi', e);
+      }
     }
 
     // Urutkan berdasarkan tanggal terbit terbaru
@@ -185,26 +215,58 @@ class ArticleService {
       return AdminArticleModel.fromMap(data, id: normalizedId);
     }
 
-    final doc = await _effectiveFirestore
-        .collection('articles')
-        .doc(normalizedId)
-        .get();
-    if (!doc.exists) return null;
-    return AdminArticleModel.fromFirestore(doc);
+    try {
+      final doc = await _effectiveFirestore
+          .collection('articles')
+          .doc(normalizedId)
+          .get();
+      if (!doc.exists) return null;
+      return AdminArticleModel.fromFirestore(doc);
+    } on FirebaseException catch (e) {
+      throw _mapFirebaseException('memuat detail artikel', e);
+    }
   }
 
   /// Mengambil satu artikel berstatus 'published' khusus untuk pasien/dokter.
   /// Jika artikel tidak ditemukan, atau berstatus 'draft' / 'archived', mengembalikan null.
   Future<AdminArticleModel?> getPublishedArticleById(String id) async {
-    final article = await getArticleById(id);
-    if (article == null) return null;
-    if (article.status != 'published') {
-      debugPrint(
-        '[ArticleService] Akses ditolak: artikel $id berstatus "${article.status}" (bukan published).',
-      );
-      return null;
+    final normalizedId = id.trim();
+    if (normalizedId.isEmpty) return null;
+
+    if (mockStore != null) {
+      final article = await getArticleById(normalizedId);
+      if (article == null || article.status != 'published') {
+        debugPrint(
+          '[ArticleService] Akses ditolak: artikel $normalizedId berstatus "${article?.status}" (bukan published).',
+        );
+        return null;
+      }
+      return article;
     }
-    return article;
+
+    try {
+      final doc = await _effectiveFirestore
+          .collection('articles')
+          .doc(normalizedId)
+          .get();
+      if (!doc.exists) return null;
+      final article = AdminArticleModel.fromFirestore(doc);
+      if (article.status != 'published') {
+        debugPrint(
+          '[ArticleService] Akses ditolak: artikel $normalizedId berstatus "${article.status}" (bukan published).',
+        );
+        return null;
+      }
+      return article;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        debugPrint(
+          '[ArticleService] Akses ditolak Firestore untuk artikel $normalizedId (kemungkinan belum published).',
+        );
+        return null;
+      }
+      throw _mapFirebaseException('memuat detail artikel pasien', e);
+    }
   }
 
   // ===========================================================================
@@ -236,10 +298,14 @@ class ArticleService {
         query = query.where('status', isEqualTo: status.trim().toLowerCase());
       }
 
-      final snapshot = await query.get();
-      articles = snapshot.docs
-          .map((doc) => AdminArticleModel.fromFirestore(doc))
-          .toList();
+      try {
+        final snapshot = await query.get();
+        articles = snapshot.docs
+            .map((doc) => AdminArticleModel.fromFirestore(doc))
+            .toList();
+      } on FirebaseException catch (e) {
+        throw _mapFirebaseException('memuat katalog artikel admin', e);
+      }
     }
 
     // Filter status pada in-memory mock jika diperlukan
@@ -270,27 +336,81 @@ class ArticleService {
   }
 
   // ===========================================================================
-  // WRITE OPERATIONS (DILINDUNGI PENJAGA PRODUCTION WRITE)
+  // WRITE OPERATIONS (TERPROTEKSI CUSTOM CLAIMS ADMIN == TRUE)
   // ===========================================================================
 
   void _assertWriteAllowed() {
     if (!isWriteEnabled) {
       throw StateError(
-        'Operasi tulis Firestore untuk artikel dinonaktifkan pada Stage 3C-1 '
-        'untuk mencegah modifikasi Firebase production.',
+        'Operasi tulis untuk layanan artikel dinonaktifkan pada instance pengujian ini.',
       );
     }
   }
 
-  /// Membuat artikel baru di Firestore.
-  /// Wajib lolos validasi field dan tidak menggunakan ID artikel dummy legacy.
-  Future<void> createArticle(AdminArticleModel article) async {
+  Future<void> _assertAdminAuthorized() async {
     _assertWriteAllowed();
+    final mustVerifyClaims =
+        mockStore == null ||
+        _enforceAdminClaim ||
+        _adminVerifier != null ||
+        _authOverride != null;
+    if (!mustVerifyClaims) return;
+
+    final isAdmin = await verifyAdminAccess();
+    if (!isAdmin) {
+      throw StateError(
+        'Akses ditolak: hanya Administrator terverifikasi (Firebase Custom Claims admin == true) '
+        'yang dapat mengelola artikel.',
+      );
+    }
+  }
+
+  StateError _mapFirebaseException(String action, FirebaseException e) {
+    switch (e.code) {
+      case 'permission-denied':
+        return StateError(
+          'Izin Firestore ditolak saat $action. Pastikan akun memiliki Custom Claims admin yang sah.',
+        );
+      case 'unauthenticated':
+        return StateError(
+          'Sesi autentikasi berakhir saat $action. Silakan masuk kembali sebagai Admin.',
+        );
+      case 'not-found':
+        return StateError('Dokumen artikel tidak ditemukan di Firestore.');
+      case 'unavailable':
+      case 'deadline-exceeded':
+        return StateError(
+          'Layanan Firestore sedang tidak terjangkau saat $action. Periksa koneksi lalu coba lagi.',
+        );
+      default:
+        return StateError(
+          'Kesalahan Firestore (${e.code}) saat $action: ${e.message ?? 'operasi gagal.'}',
+        );
+    }
+  }
+
+  bool _isAllowedStatusTransition(String oldStatus, String newStatus) {
+    return (oldStatus == 'draft' &&
+            (newStatus == 'draft' || newStatus == 'published')) ||
+        (oldStatus == 'published' &&
+            (newStatus == 'published' || newStatus == 'archived')) ||
+        (oldStatus == 'archived' && newStatus == 'archived');
+  }
+
+  /// Membuat artikel baru di Firestore.
+  /// Wajib lolos verifikasi Custom Claims admin, validasi field, dan anti-dummy ID.
+  Future<void> createArticle(AdminArticleModel article) async {
+    await _assertAdminAuthorized();
+
+    final normalizedId = article.id.trim();
+    if (normalizedId.isEmpty) {
+      throw ArgumentError('ID artikel tidak boleh kosong.');
+    }
 
     // 1. Larangan migrasi artikel dummy
-    if (isLegacyDummyArticleId(article.id)) {
+    if (isLegacyDummyArticleId(normalizedId)) {
       throw ArgumentError(
-        'Artikel dummy (${article.id}) dilarang dimigrasikan ke Firestore.',
+        'Artikel dummy ($normalizedId) dilarang dimigrasikan ke Firestore.',
       );
     }
 
@@ -300,23 +420,52 @@ class ArticleService {
       throw ArgumentError(validationErrors.join(', '));
     }
 
+    final normalizedStatus = article.status.trim().toLowerCase();
+    if (normalizedStatus != 'draft' && normalizedStatus != 'published') {
+      throw StateError(
+        'Artikel baru hanya dapat dibuat dengan status "draft" atau "published".',
+      );
+    }
+
     final payload = article.toFirestore();
     final store = mockStore;
 
     if (store != null) {
-      store[article.id] = payload;
+      store[normalizedId] = payload;
       return;
     }
 
-    await _effectiveFirestore
-        .collection('articles')
-        .doc(article.id)
-        .set(payload);
+    final currentUid = (_effectiveUser?.uid ?? '').trim();
+    if (currentUid.isEmpty) {
+      throw StateError(
+        'Akses ditolak: UID Admin Firebase Auth tidak tersedia untuk menulis artikel.',
+      );
+    }
+
+    payload['authorUid'] = currentUid;
+    if ((payload['authorName'] as String? ?? '').trim().isEmpty) {
+      payload['authorName'] = 'Tim Medis HeartCare';
+    }
+    payload['createdAt'] = FieldValue.serverTimestamp();
+    payload['updatedAt'] = FieldValue.serverTimestamp();
+    payload['publishedAt'] = normalizedStatus == 'published'
+        ? FieldValue.serverTimestamp()
+        : null;
+
+    try {
+      await _effectiveFirestore
+          .collection('articles')
+          .doc(normalizedId)
+          .set(payload);
+    } on FirebaseException catch (e) {
+      throw _mapFirebaseException('menyimpan artikel baru', e);
+    }
   }
 
-  /// Memperbarui informasi artikel yang sudah ada.
+  /// Memperbarui informasi artikel yang sudah ada tanpa kehilangan metadata
+  /// `createdAt`, `authorUid`, `authorName`, dan `publishedAt` yang sudah tercatat.
   Future<void> updateArticle(AdminArticleModel article) async {
-    _assertWriteAllowed();
+    await _assertAdminAuthorized();
 
     final normalizedId = article.id.trim();
     if (normalizedId.isEmpty) {
@@ -328,27 +477,94 @@ class ArticleService {
       throw ArgumentError(validationErrors.join(', '));
     }
 
-    final payload = article.toFirestore();
     final store = mockStore;
+    final Map<String, dynamic>? existingRaw;
 
     if (store != null) {
-      if (!store.containsKey(normalizedId)) {
-        throw StateError('Artikel dengan ID $normalizedId tidak ditemukan.');
+      existingRaw = store[normalizedId];
+    } else {
+      try {
+        final existingSnap = await _effectiveFirestore
+            .collection('articles')
+            .doc(normalizedId)
+            .get();
+        existingRaw = existingSnap.exists ? existingSnap.data() : null;
+      } on FirebaseException catch (e) {
+        throw _mapFirebaseException(
+          'membaca data artikel sebelum pembaruan',
+          e,
+        );
       }
+    }
+
+    if (existingRaw == null) {
+      throw StateError('Artikel dengan ID $normalizedId tidak ditemukan.');
+    }
+
+    final oldStatus = (existingRaw['status'] as String? ?? 'draft')
+        .trim()
+        .toLowerCase();
+    final newStatus = article.status.trim().toLowerCase();
+    if (!_isAllowedStatusTransition(oldStatus, newStatus)) {
+      throw StateError(
+        'Transisi status dari "$oldStatus" ke "$newStatus" tidak diizinkan.',
+      );
+    }
+
+    final payload = article.toFirestore();
+    payload['createdAt'] = existingRaw['createdAt'] ?? payload['createdAt'];
+    final existingAuthorUid = (existingRaw['authorUid'] as String? ?? '')
+        .trim();
+    if (existingAuthorUid.isNotEmpty) {
+      payload['authorUid'] = existingAuthorUid;
+    }
+    final existingAuthorName = (existingRaw['authorName'] as String? ?? '')
+        .trim();
+    if (existingAuthorName.isNotEmpty) {
+      payload['authorName'] = existingAuthorName;
+    }
+
+    final existingPublishedAt = existingRaw['publishedAt'];
+    final existingDateFormatted =
+        (existingRaw['dateFormatted'] as String? ?? '').trim();
+
+    if (existingPublishedAt != null) {
+      payload['publishedAt'] = existingPublishedAt;
+      if (existingDateFormatted.isNotEmpty) {
+        payload['dateFormatted'] = existingDateFormatted;
+      }
+    } else if (newStatus == 'published') {
+      payload['publishedAt'] = store != null
+          ? (payload['publishedAt'] ?? Timestamp.fromDate(article.updatedAt))
+          : FieldValue.serverTimestamp();
+    } else {
+      payload['publishedAt'] = null;
+      if (existingDateFormatted.isNotEmpty) {
+        payload['dateFormatted'] = existingDateFormatted;
+      }
+    }
+
+    if (store != null) {
       store[normalizedId] = payload;
       return;
     }
 
-    await _effectiveFirestore
-        .collection('articles')
-        .doc(normalizedId)
-        .update(payload);
+    payload['updatedAt'] = FieldValue.serverTimestamp();
+
+    try {
+      await _effectiveFirestore
+          .collection('articles')
+          .doc(normalizedId)
+          .update(payload);
+    } on FirebaseException catch (e) {
+      throw _mapFirebaseException('memperbarui artikel', e);
+    }
   }
 
   /// Menerbitkan artikel (mengubah status ke 'published' dan mencatat publishedAt).
   /// Hanya artikel berstatus 'draft' yang dapat diterbitkan.
   Future<void> publishArticle(String id) async {
-    _assertWriteAllowed();
+    await _assertAdminAuthorized();
 
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) {
@@ -392,7 +608,7 @@ class ArticleService {
   /// Mengarsipkan artikel (menarik dari peredaran publik pasien).
   /// Hanya artikel berstatus 'published' yang dapat diarsipkan.
   Future<void> archiveArticle(String id) async {
-    _assertWriteAllowed();
+    await _assertAdminAuthorized();
 
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) {
@@ -433,7 +649,7 @@ class ArticleService {
   /// Menghapus artikel permanen.
   /// HANYA diizinkan jika artikel saat ini sudah berstatus 'archived' (pencegahan salah hapus).
   Future<void> deleteArchivedArticle(String id) async {
-    _assertWriteAllowed();
+    await _assertAdminAuthorized();
 
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) {
@@ -458,24 +674,36 @@ class ArticleService {
       return;
     }
 
-    await _effectiveFirestore.collection('articles').doc(normalizedId).delete();
+    try {
+      await _effectiveFirestore
+          .collection('articles')
+          .doc(normalizedId)
+          .delete();
+    } on FirebaseException catch (e) {
+      throw _mapFirebaseException('menghapus artikel', e);
+    }
   }
 
   // ===========================================================================
   // FACTORY CONSTRUCTOR UNTUK PENGUJIAN UNIT
   // ===========================================================================
 
-  /// Membuat instance ArticleService khusus pengujian dengan in-memory store terisolasi.
-  /// Tidak pernah terhubung ke Firebase production.
+  /// Membuat instance ArticleService khusus pengujian dengan store terisolasi atau FakeFirestore.
   factory ArticleService.test({
     FirebaseFirestore? firestore,
     bool isWriteEnabled = false,
     Map<String, Map<String, dynamic>>? mockStore,
+    FirebaseAuth? auth,
+    bool enforceAdminClaim = false,
+    Future<bool> Function()? adminVerifier,
   }) {
     return ArticleService._(
       firestore: firestore,
       isWriteEnabled: isWriteEnabled,
       mockStore: mockStore,
+      auth: auth,
+      enforceAdminClaim: enforceAdminClaim,
+      adminVerifier: adminVerifier,
     );
   }
 }

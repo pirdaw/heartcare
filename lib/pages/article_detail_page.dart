@@ -111,10 +111,11 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
     bool isDark,
     AdminArticleModel article,
   ) {
-    final bool isCoronary = article.title.toLowerCase().contains('koroner');
-    final bool isExercise =
-        article.title.toLowerCase().contains('olahraga') ||
-        article.title.toLowerCase().contains('latihan');
+    const String legacyCoronaryArticleId = 'art_koroner_001';
+    const String legacyExerciseArticleId = 'art_olahraga_003';
+    final String normalizedArticleId = article.id.trim().toLowerCase();
+    final bool isCoronary = normalizedArticleId == legacyCoronaryArticleId;
+    final bool isExercise = normalizedArticleId == legacyExerciseArticleId;
 
     final Color textColor = isDark
         ? const Color(0xFFCBD5E1)
@@ -258,7 +259,9 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                           Text(
                             isCoronary
                                 ? '6 menit baca'
-                                : (isExercise ? '7 menit baca' : ' menit baca'),
+                                : (isExercise
+                                      ? '7 menit baca'
+                                      : '${article.readDuration} menit baca'),
                             style: TextStyle(
                               fontSize: 11.5,
                               color: isDark
@@ -304,21 +307,26 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                                   : const Color(0xFF64748B),
                             ),
                           ),
-                          const Spacer(),
-                          Text(
-                            isCoronary
-                                ? 'Kajian Medis • Triyono et al.'
-                                : (isExercise
-                                      ? 'Kajian Ilmiah • Eddy Purnomo'
-                                      : (article.authorName.isNotEmpty
-                                            ? 'by '
-                                            : 'by Tim Medis HeartCare')),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: isDark
-                                  ? const Color(0xFF38BDF8)
-                                  : const Color(0xFF0284C7),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              isCoronary
+                                  ? 'Kajian Medis • Triyono et al.'
+                                  : (isExercise
+                                        ? 'Kajian Ilmiah • Eddy Purnomo'
+                                        : (article.authorName.isNotEmpty
+                                              ? 'by ${article.authorName}'
+                                              : 'by Tim Medis HeartCare')),
+                              textAlign: TextAlign.end,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? const Color(0xFF38BDF8)
+                                    : const Color(0xFF0284C7),
+                              ),
                             ),
                           ),
                         ],
@@ -920,13 +928,18 @@ class _ArticleDetailPageState extends State<ArticleDetailPage> {
                         ),
                       ] else ...[
                         // FORMAT TEKS ARTIKEL LAINNYA
-                        _buildLeadParagraph(article.summary, textColor),
-                        const SizedBox(height: 10),
+                        if (article.summary.trim().isNotEmpty) ...[
+                          _buildLeadParagraph(
+                            article.summary.trim(),
+                            textColor,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         ...article.content
                             .split('\n\n')
-                            .map(
-                              (p) => _buildBodyParagraph(p.trim(), textColor),
-                            ),
+                            .map((p) => p.trim())
+                            .where((p) => p.isNotEmpty)
+                            .map((p) => _buildBodyParagraph(p, textColor)),
                       ],
                     ],
                   ),

@@ -146,7 +146,10 @@ ChatNotificationService.instance.markAsRead(
       }
     } else if (widget.patientId != null && widget.patientId!.isNotEmpty) {
       if (_patientPhoto == null || _patientPhoto!.isEmpty) {
-        ProfileService.fetchPatientPhotoFromFirestore(widget.patientId!);
+        ProfileService.fetchPatientPhotoFromFirestore(
+          widget.patientId!,
+          chatId: widget.chatId,
+        );
       }
     }
     _listenDoctorOnlineStatus();
@@ -275,11 +278,16 @@ ChatNotificationService.instance.markAsRead(
 
   void _listenDoctorOnlineStatus() {
     if (widget.isDoctorView) return;
+    User? activeUser;
+    try {
+      activeUser = FirebaseAuth.instance.currentUser;
+    } catch (_) {}
+    if (activeUser == null) return;
 
     final docId = widget.doctorId;
     if (docId != null && docId.isNotEmpty) {
       _doctorStatusSub = FirebaseFirestore.instance
-          .collection('users')
+          .collection('doctors')
           .doc(docId)
           .snapshots()
           .listen((snap) {
@@ -2315,7 +2323,10 @@ ChatNotificationService.instance.markAsRead(
                         AnimatedBuilder(
                           animation: ChatNotificationService.instance,
                           builder: (context, _) {
-                            final authUser = FirebaseAuth.instance.currentUser;
+                            User? authUser;
+                            try {
+                              authUser = FirebaseAuth.instance.currentUser;
+                            } catch (_) {}
                             final isDoctor = widget.isDoctorView;
                             final String? docId =
                                 widget.doctorId ??

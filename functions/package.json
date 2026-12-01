@@ -1,0 +1,18 @@
+{
+  "name": "heartcare-functions",
+  "version": "1.0.0",
+  "description": "Firebase Cloud Functions v2 backend for HeartCare secure Agora RTC token generation",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test ./test/*.test.js"
+  },
+  "dependencies": {
+    "agora-token": "^2.0.7",
+    "firebase-admin": "^13.1.0",
+    "firebase-functions": "^7.4.0"
+  }
+}

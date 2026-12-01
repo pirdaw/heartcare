@@ -1,18 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import 'user_profile_service.dart';
 import 'auth_service.dart';
 import 'system_notification_service.dart';
 
 /// Peran pengirim pesan dalam konsultasi chat
-enum ChatSenderRole {
-  doctor,
-  patient,
-}
+enum ChatSenderRole { doctor, patient }
 
 /// Model untuk setiap pesan chat
 class ChatMessageItem {
@@ -50,20 +49,20 @@ class ChatMessageItem {
   bool get isPatient => senderRole == ChatSenderRole.patient;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'doctorName': doctorName,
-        'doctorPhoto': doctorPhoto,
-        'doctorSpecialty': doctorSpecialty,
-        'patientName': patientName,
-        'senderRole': senderRole.name,
-        'senderName': senderName,
-        'message': message,
-        'time': time,
-        'timestamp': timestamp.toIso8601String(),
-        'isRead': isRead,
-        'attachmentType': attachmentType,
-        'imagePath': imagePath,
-      };
+    'id': id,
+    'doctorName': doctorName,
+    'doctorPhoto': doctorPhoto,
+    'doctorSpecialty': doctorSpecialty,
+    'patientName': patientName,
+    'senderRole': senderRole.name,
+    'senderName': senderName,
+    'message': message,
+    'time': time,
+    'timestamp': timestamp.toIso8601String(),
+    'isRead': isRead,
+    'attachmentType': attachmentType,
+    'imagePath': imagePath,
+  };
 
   factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
     return ChatMessageItem(
@@ -129,22 +128,22 @@ class ChatNotificationItem {
   String get formattedNotificationText => '$notificationTitle: $messageSnippet';
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'chatId': chatId,
-        'patientId': patientId,
-        'doctorId': doctorId,
-        'conversationDoctorName': conversationDoctorName,
-        'doctorPhoto': doctorPhoto,
-        'doctorSpecialty': doctorSpecialty,
-        'patientName': patientName,
-        'senderRole': senderRole.name,
-        'senderName': senderName,
-        'recipientRole': recipientRole.name,
-        'messageSnippet': messageSnippet,
-        'time': time,
-        'timestamp': timestamp.toIso8601String(),
-        'isRead': isRead,
-      };
+    'id': id,
+    'chatId': chatId,
+    'patientId': patientId,
+    'doctorId': doctorId,
+    'conversationDoctorName': conversationDoctorName,
+    'doctorPhoto': doctorPhoto,
+    'doctorSpecialty': doctorSpecialty,
+    'patientName': patientName,
+    'senderRole': senderRole.name,
+    'senderName': senderName,
+    'recipientRole': recipientRole.name,
+    'messageSnippet': messageSnippet,
+    'time': time,
+    'timestamp': timestamp.toIso8601String(),
+    'isRead': isRead,
+  };
 
   factory ChatNotificationItem.fromJson(Map<String, dynamic> json) {
     return ChatNotificationItem(
@@ -203,12 +202,45 @@ class ChatNotificationService extends ChangeNotifier {
   String? currentActiveChatId;
 
   /// Peran portal aktif pengguna saat ini (dokter atau pasien)
-  ChatSenderRole? currentAppRole;
+  ChatSenderRole? _currentAppRole;
+  ChatSenderRole? get currentAppRole => _currentAppRole;
+  set currentAppRole(ChatSenderRole? role) {
+    if (_currentAppRole == role) return;
+    _currentAppRole = role;
+    if (_initialized) {
+      if (role == null) {
+        stopFirestoreSync();
+      } else {
+        startFirestoreSync();
+      }
+    }
+  }
 
   static int _notifSeq = 0;
   bool _initialized = false;
 
+  FirebaseFirestore? _firestoreOverride;
+  FirebaseAuth? _authOverride;
+
+  FirebaseFirestore get _effectiveFirestore =>
+      _firestoreOverride ?? FirebaseFirestore.instance;
+  FirebaseAuth get _effectiveAuth => _authOverride ?? FirebaseAuth.instance;
+
+  @visibleForTesting
+  void configureForTesting({FirebaseFirestore? firestore, FirebaseAuth? auth}) {
+    _firestoreOverride = firestore;
+    _authOverride = auth;
+    _authSub?.cancel();
+    _authSub = null;
+    if (auth != null) {
+      _listenAuthChanges();
+    }
+  }
+
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _firestoreChatsSub;
+  StreamSubscription<User?>? _authSub;
+  String? _listeningUid;
+  ChatSenderRole? _listeningRole;
   final Set<String> _emittedNotifKeys = {};
   DateTime _serviceStartTime = DateTime.now();
 
@@ -267,8 +299,8 @@ class ChatNotificationService extends ChangeNotifier {
 
     if (recipientRole == ChatSenderRole.doctor) {
       if (!currentActiveIsDoctorView) return false;
-      final bool hasActivePatientInfo = (currentActiveChatId != null &&
-              currentActiveChatId!.isNotEmpty) ||
+      final bool hasActivePatientInfo =
+          (currentActiveChatId != null && currentActiveChatId!.isNotEmpty) ||
           (currentActivePatientId != null &&
               currentActivePatientId!.isNotEmpty) ||
           (currentActivePatientName != null &&
@@ -319,8 +351,10 @@ class ChatNotificationService extends ChangeNotifier {
         decoded.forEach((key, listRaw) {
           if (listRaw is List) {
             _conversations[key] = listRaw
-                .map((item) =>
-                    ChatMessageItem.fromJson(Map<String, dynamic>.from(item)))
+                .map(
+                  (item) =>
+                      ChatMessageItem.fromJson(Map<String, dynamic>.from(item)),
+                )
                 .toList();
           }
         });
@@ -333,7 +367,8 @@ class ChatNotificationService extends ChangeNotifier {
         _notifications.clear();
         for (var item in decodedList) {
           final notif = ChatNotificationItem.fromJson(
-              Map<String, dynamic>.from(item));
+            Map<String, dynamic>.from(item),
+          );
           if (notif.id != 'demo_notif_1') {
             _notifications.add(notif);
           }
@@ -349,21 +384,80 @@ class ChatNotificationService extends ChangeNotifier {
       _seedDefaultConversations();
     }
 
-    // Aktifkan sinkronisasi real-time Firestore untuk notifikasi otomatis
+    // Aktifkan sinkronisasi real-time Firestore terikat auth & peran portal
+    _listenAuthChanges();
     startFirestoreSync();
 
     notifyListeners();
   }
 
-  /// Memulai sinkronisasi real-time notifikasi dari koleksi 'chats' di Firestore
-  void startFirestoreSync() {
-    _firestoreChatsSub?.cancel();
-    _serviceStartTime = DateTime.now();
+  void _listenAuthChanges() {
+    _authSub?.cancel();
+    _authSub = null;
     try {
-      _firestoreChatsSub = FirebaseFirestore.instance
-          .collection('chats')
-          .snapshots()
-          .listen(
+      _authSub = _effectiveAuth.authStateChanges().listen((user) {
+        if (user != null && user.uid.trim().isNotEmpty) {
+          startFirestoreSync();
+        } else {
+          stopFirestoreSync();
+        }
+      });
+    } catch (_) {}
+  }
+
+  void stopFirestoreSync() {
+    _firestoreChatsSub?.cancel();
+    _firestoreChatsSub = null;
+    _listeningUid = null;
+    _listeningRole = null;
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    _authSub = null;
+    stopFirestoreSync();
+    _notificationStreamController.close();
+    super.dispose();
+  }
+
+  /// Memulai sinkronisasi real-time notifikasi peserta dari koleksi 'chats' sesuai Rules Stage 1B-1.2B
+  void startFirestoreSync() {
+    if (_authSub == null) {
+      _listenAuthChanges();
+    }
+    String uid = '';
+    try {
+      uid = _effectiveAuth.currentUser?.uid.trim() ?? '';
+    } catch (_) {}
+
+    final role = _currentAppRole;
+    if (uid.isEmpty || role == null) {
+      stopFirestoreSync();
+      return;
+    }
+
+    if (_firestoreChatsSub != null &&
+        _listeningUid == uid &&
+        _listeningRole == role) {
+      return;
+    }
+
+    stopFirestoreSync();
+    _listeningUid = uid;
+    _listeningRole = role;
+    _serviceStartTime = DateTime.now();
+
+    try {
+      final query = role == ChatSenderRole.doctor
+          ? _effectiveFirestore
+                .collection('chats')
+                .where('doctorId', isEqualTo: uid)
+          : _effectiveFirestore
+                .collection('chats')
+                .where('patientId', isEqualTo: uid);
+
+      _firestoreChatsSub = query.snapshots().listen(
         (snapshot) {
           _handleFirestoreChatsSnapshot(snapshot);
         },
@@ -372,50 +466,82 @@ class ChatNotificationService extends ChangeNotifier {
         },
       );
     } catch (e) {
-      debugPrint('[ChatNotificationService] Firestore sync tidak aktif (lingkungan offline/testing): $e');
+      _listeningUid = null;
+      _listeningRole = null;
+      debugPrint(
+        '[ChatNotificationService] Firestore sync tidak aktif (lingkungan offline/testing): $e',
+      );
     }
   }
 
   /// Memproses snapshot dari Firestore untuk memperbarui daftar notifikasi dan memunculkan pop-up
-  void _handleFirestoreChatsSnapshot(QuerySnapshot<Map<String, dynamic>> snapshot) {
+  void _handleFirestoreChatsSnapshot(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
     bool hasChanges = false;
 
     for (final doc in snapshot.docs) {
       try {
         final data = doc.data();
         final chatId = doc.id;
-        final lastMsg = (data['lastMessage'] as String? ?? '').trim();
+        final rawLastMsg = data['lastMessage'];
+        final lastMsg = (rawLastMsg is String ? rawLastMsg : '').trim();
         if (lastMsg.isEmpty) continue;
 
         final lastSenderRoleStr =
-            (data['lastSenderRole'] as String? ?? '').toLowerCase();
+            (data['lastSenderRole'] is String
+                    ? data['lastSenderRole'] as String
+                    : '')
+                .trim()
+                .toLowerCase();
         final isDoctorSender = lastSenderRoleStr == 'doctor';
         final isPatientSender = lastSenderRoleStr == 'patient';
         if (!isDoctorSender && !isPatientSender) continue;
 
-        final senderRole =
-            isDoctorSender ? ChatSenderRole.doctor : ChatSenderRole.patient;
-        final recipientRole =
-            isDoctorSender ? ChatSenderRole.patient : ChatSenderRole.doctor;
+        final patientId =
+            (data['patientId'] is String ? data['patientId'] as String : '')
+                .trim();
+        final doctorId =
+            (data['doctorId'] is String ? data['doctorId'] as String : '')
+                .trim();
+        final lastSenderId =
+            (data['lastSenderId'] is String
+                    ? data['lastSenderId'] as String
+                    : '')
+                .trim();
+
+        // Defense-in-depth: tolak notifikasi jika lastSenderId tidak cocok dengan identitas peran pengirim
+        if (isDoctorSender && (doctorId.isEmpty || lastSenderId != doctorId)) {
+          continue;
+        }
+        if (isPatientSender &&
+            (patientId.isEmpty || lastSenderId != patientId)) {
+          continue;
+        }
+
+        final senderRole = isDoctorSender
+            ? ChatSenderRole.doctor
+            : ChatSenderRole.patient;
+        final recipientRole = isDoctorSender
+            ? ChatSenderRole.patient
+            : ChatSenderRole.doctor;
 
         final doctorName =
             (data['doctorName'] as String? ?? '').trim().isNotEmpty
-                ? (data['doctorName'] as String).trim()
-                : 'dr. Asya Catherine';
+            ? (data['doctorName'] as String).trim()
+            : 'dr. Asya Catherine';
         final doctorPhoto =
             (data['doctorPhoto'] as String? ?? '').trim().isNotEmpty
-                ? (data['doctorPhoto'] as String).trim()
-                : _getDefaultDoctorPhoto(doctorName);
+            ? (data['doctorPhoto'] as String).trim()
+            : _getDefaultDoctorPhoto(doctorName);
         final doctorSpecialty =
             (data['doctorSpecialty'] as String? ?? '').trim().isNotEmpty
-                ? (data['doctorSpecialty'] as String).trim()
-                : _getDefaultDoctorSpecialty(doctorName);
+            ? (data['doctorSpecialty'] as String).trim()
+            : _getDefaultDoctorSpecialty(doctorName);
         final patientName =
             (data['patientName'] as String? ?? '').trim().isNotEmpty
-                ? (data['patientName'] as String).trim()
-                : 'Pasien HeartCare';
-        final patientId = data['patientId'] as String?;
-        final doctorId = data['doctorId'] as String?;
+            ? (data['patientName'] as String).trim()
+            : 'Pasien HeartCare';
 
         final senderName = isDoctorSender ? doctorName : patientName;
 
@@ -448,8 +574,9 @@ class ChatNotificationService extends ChangeNotifier {
         final notifKey =
             'fs_${chatId}_${data['lastMessageLocalTime'] ?? ts.millisecondsSinceEpoch}_${lastMsg.hashCode}';
 
-        final existingIndex =
-            _notifications.indexWhere((n) => n.chatId == chatId);
+        final existingIndex = _notifications.indexWhere(
+          (n) => n.chatId == chatId,
+        );
         final notifItem = ChatNotificationItem(
           id: existingIndex >= 0 ? _notifications[existingIndex].id : notifKey,
           chatId: chatId,
@@ -462,8 +589,9 @@ class ChatNotificationService extends ChangeNotifier {
           senderRole: senderRole,
           senderName: senderName,
           recipientRole: recipientRole,
-          messageSnippet:
-              lastMsg.length > 70 ? '${lastMsg.substring(0, 67)}...' : lastMsg,
+          messageSnippet: lastMsg.length > 70
+              ? '${lastMsg.substring(0, 67)}...'
+              : lastMsg,
           time: timeStr,
           timestamp: ts,
           isRead: isRead,
@@ -489,7 +617,8 @@ class ChatNotificationService extends ChangeNotifier {
 
         if (!isRead && !isViewing && isForCurrent) {
           final isRecent = ts.isAfter(
-              _serviceStartTime.subtract(const Duration(seconds: 20)));
+            _serviceStartTime.subtract(const Duration(seconds: 20)),
+          );
           if (isRecent && !_emittedNotifKeys.contains(notifKey)) {
             _emittedNotifKeys.add(notifKey);
             _notificationStreamController.add(notifItem);
@@ -512,12 +641,16 @@ class ChatNotificationService extends ChangeNotifier {
   }
 
   void _cleanMockDemoNotifications() {
-    _notifications.removeWhere((n) =>
-        n.id == 'demo_notif_1' ||
-        n.id == 'demo_unread_nurlitta' ||
-        (n.messageSnippet.contains('Jangan lupa catat tensi dan hindari begadang') &&
-            n.conversationDoctorName == 'dr. Nurlitta Dwi' &&
-            n.patientName == 'Pasien HeartCare'));
+    _notifications.removeWhere(
+      (n) =>
+          n.id == 'demo_notif_1' ||
+          n.id == 'demo_unread_nurlitta' ||
+          (n.messageSnippet.contains(
+                'Jangan lupa catat tensi dan hindari begadang',
+              ) &&
+              n.conversationDoctorName == 'dr. Nurlitta Dwi' &&
+              n.patientName == 'Pasien HeartCare'),
+    );
   }
 
   /// Dapatkan daftar pesan untuk dokter tertentu
@@ -529,7 +662,9 @@ class ChatNotificationService extends ChangeNotifier {
   }
 
   /// Dapatkan seluruh riwayat notifikasi (diurutkan dari yang terbaru)
-  List<ChatNotificationItem> getNotifications({ChatSenderRole? filterRecipientRole}) {
+  List<ChatNotificationItem> getNotifications({
+    ChatSenderRole? filterRecipientRole,
+  }) {
     final list = List<ChatNotificationItem>.from(_notifications);
     list.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     if (filterRecipientRole != null) {
@@ -539,8 +674,11 @@ class ChatNotificationService extends ChangeNotifier {
   }
 
   /// Helper untuk mencocokkan notifikasi dengan akun pasien
-  bool _matchesPatient(ChatNotificationItem notif,
-      {String? patientId, String? patientName}) {
+  bool _matchesPatient(
+    ChatNotificationItem notif, {
+    String? patientId,
+    String? patientName,
+  }) {
     final cleanPId = (patientId ?? '').trim().toLowerCase();
     final cleanPName = (patientName ?? '').trim().toLowerCase();
     final notifPid = (notif.patientId ?? '').trim().toLowerCase();
@@ -594,8 +732,11 @@ class ChatNotificationService extends ChangeNotifier {
   }
 
   /// Helper untuk mencocokkan notifikasi dengan akun dokter
-  bool _matchesDoctor(ChatNotificationItem notif,
-      {String? doctorId, String? doctorName}) {
+  bool _matchesDoctor(
+    ChatNotificationItem notif, {
+    String? doctorId,
+    String? doctorName,
+  }) {
     final cleanDId = (doctorId ?? '').trim().toLowerCase();
     final cleanDName = (doctorName ?? '').trim().toLowerCase();
 
@@ -603,18 +744,22 @@ class ChatNotificationService extends ChangeNotifier {
     final notifDocId = (notif.doctorId ?? '').trim().toLowerCase();
 
     // Isolasi ketat untuk dua dokter utama (dr. Asya dan dr. Valent)
-    final isTargetAsya = cleanDName.contains('asya') ||
+    final isTargetAsya =
+        cleanDName.contains('asya') ||
         cleanDName.contains('catherine') ||
         cleanDId.contains('asya');
-    final isTargetValent = cleanDName.contains('valent') ||
+    final isTargetValent =
+        cleanDName.contains('valent') ||
         cleanDName.contains('kavalera') ||
         cleanDId.contains('valent') ||
         cleanDId.contains('kavalera');
 
-    final isNotifAsya = notifDocName.contains('asya') ||
+    final isNotifAsya =
+        notifDocName.contains('asya') ||
         notifDocName.contains('catherine') ||
         notifDocId.contains('asya');
-    final isNotifValent = notifDocName.contains('valent') ||
+    final isNotifValent =
+        notifDocName.contains('valent') ||
         notifDocName.contains('kavalera') ||
         notifDocId.contains('valent') ||
         notifDocId.contains('kavalera');
@@ -622,13 +767,17 @@ class ChatNotificationService extends ChangeNotifier {
     if (isTargetAsya) {
       if (isNotifValent && !isNotifAsya) return false;
       return isNotifAsya ||
-          (cleanDId.isNotEmpty && notifDocId.isNotEmpty && notifDocId == cleanDId);
+          (cleanDId.isNotEmpty &&
+              notifDocId.isNotEmpty &&
+              notifDocId == cleanDId);
     }
 
     if (isTargetValent) {
       if (isNotifAsya && !isNotifValent) return false;
       return isNotifValent ||
-          (cleanDId.isNotEmpty && notifDocId.isNotEmpty && notifDocId == cleanDId);
+          (cleanDId.isNotEmpty &&
+              notifDocId.isNotEmpty &&
+              notifDocId == cleanDId);
     }
 
     if (cleanDId.isNotEmpty && notifDocId.isNotEmpty) {
@@ -670,11 +819,13 @@ class ChatNotificationService extends ChangeNotifier {
       if (unreadOnly == true && n.isRead) return false;
 
       if (viewerRole == ChatSenderRole.patient) {
-        return _matchesPatient(n,
-            patientId: patientId, patientName: patientName);
+        return _matchesPatient(
+          n,
+          patientId: patientId,
+          patientName: patientName,
+        );
       } else {
-        return _matchesDoctor(n,
-            doctorId: doctorId, doctorName: doctorName);
+        return _matchesDoctor(n, doctorId: doctorId, doctorName: doctorName);
       }
     }).toList();
   }
@@ -685,7 +836,8 @@ class ChatNotificationService extends ChangeNotifier {
       final user = FirebaseAuth.instance.currentUser;
       final profile = UserProfileService.instance.currentProfile;
 
-      final bool isDoctor = currentAppRole == ChatSenderRole.doctor ||
+      final bool isDoctor =
+          currentAppRole == ChatSenderRole.doctor ||
           (user?.email?.toLowerCase().contains('dokter') ?? false) ||
           (user?.displayName?.toLowerCase().startsWith('dr.') ?? false) ||
           (profile.nama.toLowerCase().startsWith('dr.'));
@@ -696,8 +848,8 @@ class ChatNotificationService extends ChangeNotifier {
         final docName = (user?.displayName?.isNotEmpty == true)
             ? user!.displayName!
             : (profile.nama.isNotEmpty
-                ? profile.nama
-                : (fastDoctor['nama'] as String? ?? 'Dokter'));
+                  ? profile.nama
+                  : (fastDoctor['nama'] as String? ?? 'Dokter'));
         return _matchesDoctor(
           notif,
           doctorId: user?.uid ?? (fastDoctor['uid'] as String?),
@@ -708,8 +860,9 @@ class ChatNotificationService extends ChangeNotifier {
         return _matchesPatient(
           notif,
           patientId: user?.uid ?? user?.email ?? profile.nama,
-          patientName:
-              profile.nama.isNotEmpty ? profile.nama : user?.displayName,
+          patientName: profile.nama.isNotEmpty
+              ? profile.nama
+              : user?.displayName,
         );
       }
     } catch (_) {
@@ -731,10 +884,7 @@ class ChatNotificationService extends ChangeNotifier {
   }
 
   /// Jumlah pesan belum dibaca khusus akun Dokter tertentu
-  int getUnreadCountForDoctorAccount({
-    String? doctorId,
-    String? doctorName,
-  }) {
+  int getUnreadCountForDoctorAccount({String? doctorId, String? doctorName}) {
     return getNotificationsForUser(
       viewerRole: ChatSenderRole.doctor,
       doctorId: doctorId,
@@ -760,10 +910,12 @@ class ChatNotificationService extends ChangeNotifier {
   /// Jumlah pesan belum dibaca dari dokter tertentu untuk pasien
   int getUnreadCountForDoctorName(String doctorName) {
     return _notifications
-        .where((n) =>
-            n.conversationDoctorName == doctorName &&
-            n.recipientRole == ChatSenderRole.patient &&
-            !n.isRead)
+        .where(
+          (n) =>
+              n.conversationDoctorName == doctorName &&
+              n.recipientRole == ChatSenderRole.patient &&
+              !n.isRead,
+        )
         .length;
   }
 
@@ -802,7 +954,8 @@ class ChatNotificationService extends ChangeNotifier {
     final specialty = doctorSpecialty ?? _getDefaultDoctorSpecialty(doctorName);
     final patientName = getPatientName();
 
-    final String senderName = senderNameOverride ??
+    final String senderName =
+        senderNameOverride ??
         (senderRole == ChatSenderRole.doctor ? doctorName : patientName);
 
     final now = DateTime.now();
@@ -922,16 +1075,22 @@ class ChatNotificationService extends ChangeNotifier {
           if (viewerRole == ChatSenderRole.patient &&
               patientId != null &&
               patientId.isNotEmpty) {
-            if (!_matchesPatient(notif,
-                patientId: patientId, patientName: patientName)) {
+            if (!_matchesPatient(
+              notif,
+              patientId: patientId,
+              patientName: patientName,
+            )) {
               continue;
             }
           } else if (viewerRole == ChatSenderRole.doctor) {
             if (chatId != null && chatId.isNotEmpty && notif.chatId != null) {
               if (notif.chatId != chatId) continue;
             } else if (patientId != null && patientId.isNotEmpty) {
-              if (!_matchesPatient(notif,
-                  patientId: patientId, patientName: patientName)) {
+              if (!_matchesPatient(
+                notif,
+                patientId: patientId,
+                patientName: patientName,
+              )) {
                 continue;
               }
             } else if (patientName != null && patientName.isNotEmpty) {
@@ -940,8 +1099,11 @@ class ChatNotificationService extends ChangeNotifier {
               }
             }
             if (doctorId != null && doctorId.isNotEmpty) {
-              if (!_matchesDoctor(notif,
-                  doctorId: doctorId, doctorName: doctorName)) {
+              if (!_matchesDoctor(
+                notif,
+                doctorId: doctorId,
+                doctorName: doctorName,
+              )) {
                 continue;
               }
             }
@@ -1031,8 +1193,11 @@ class ChatNotificationService extends ChangeNotifier {
 
   /// Reset state percakapan dan notifikasi untuk keperluan testing
   Future<void> resetForTesting({bool seed = false}) async {
-    _firestoreChatsSub?.cancel();
-    _firestoreChatsSub = null;
+    _authSub?.cancel();
+    _authSub = null;
+    stopFirestoreSync();
+    _firestoreOverride = null;
+    _authOverride = null;
     _conversations.clear();
     _notifications.clear();
     _emittedNotifKeys.clear();
@@ -1085,10 +1250,10 @@ class ChatNotificationService extends ChangeNotifier {
     bool isRead = false,
   }) {
     final now = DateTime.now();
-    final timeStr = time ??
+    final timeStr =
+        time ??
         '${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}';
-    final notifId =
-        'notif_${now.millisecondsSinceEpoch}_${++_notifSeq}';
+    final notifId = 'notif_${now.millisecondsSinceEpoch}_${++_notifSeq}';
     final recipientRole = (senderRole == ChatSenderRole.doctor)
         ? ChatSenderRole.patient
         : ChatSenderRole.doctor;
@@ -1157,7 +1322,8 @@ class ChatNotificationService extends ChangeNotifier {
     String? patientId,
     String? doctorId,
   }) async {
-    final String msg = customMessage ??
+    final String msg =
+        customMessage ??
         "Halo, bagaimana perkembangan keluhan nyeri dada dan ritme detak jantung Anda hari ini? Mohon infokan jika ada keluhan baru.";
 
     await sendMessage(
@@ -1180,7 +1346,8 @@ class ChatNotificationService extends ChangeNotifier {
     String? doctorId,
   }) async {
     final patientName = getPatientName();
-    final String msg = customMessage ??
+    final String msg =
+        customMessage ??
         "Dok, hasil tensi saya pagi ini 145/95 mmHg dan kepala terasa agak pusing. Apakah perlu penyesuaian dosis obat?";
 
     await sendMessage(
@@ -1286,8 +1453,7 @@ class ChatNotificationService extends ChangeNotifier {
         patientName: patientName,
         senderRole: ChatSenderRole.patient,
         senderName: patientName,
-        message:
-            "Dok, saya tadi melakukan skrining mandiri di aplikasi, hasilnya terindikasi risiko tinggi. Apa langkah awal yang harus saya lakukan?",
+        message: "Dok, saya tadi melakukan skrining mandiri di aplikasi, hasilnya terindikasi risiko tinggi. Apa langkah awal yang harus saya lakukan?",
         time: "14.02",
         timestamp: DateTime.now().subtract(const Duration(minutes: 28)),
         isRead: true,
@@ -1300,8 +1466,7 @@ class ChatNotificationService extends ChangeNotifier {
         patientName: patientName,
         senderRole: ChatSenderRole.doctor,
         senderName: doctorName,
-        message:
-            "Baik, jangan panik ya. Saya siap membantu evaluasi klinis. Apakah Anda merasakan keluhan fisik seperti nyeri dada menjalar, jantung berdebar, atau sesak nafas saat beraktivitas?",
+        message: "Baik, jangan panik ya. Saya siap membantu evaluasi klinis. Apakah Anda merasakan keluhan fisik seperti nyeri dada menjalar, jantung berdebar, atau sesak nafas saat beraktivitas?",
         time: "14.03",
         timestamp: DateTime.now().subtract(const Duration(minutes: 27)),
         isRead: true,
@@ -1326,8 +1491,9 @@ class ChatNotificationService extends ChangeNotifier {
       });
       await prefs.setString(_prefConversationsKey, jsonEncode(convMap));
 
-      final List<Map<String, dynamic>> notifList =
-          _notifications.map((e) => e.toJson()).toList();
+      final List<Map<String, dynamic>> notifList = _notifications
+          .map((e) => e.toJson())
+          .toList();
       await prefs.setString(_prefNotificationsKey, jsonEncode(notifList));
     } catch (e) {
       debugPrint('[ChatNotificationService] Error saving to prefs: $e');

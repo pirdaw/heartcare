@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -195,117 +196,122 @@ void main() {
   }
 
   group('STAGE 3C-3.1: Admin Article Catalog Read Integration', () {
-    testWidgets('1. Loading state menampilkan indikator putar dan teks edukasi', (
-      tester,
-    ) async {
-      final delayedService = _DelayedArticleService();
-      addTearDown(() {
-        if (!delayedService.completer.isCompleted) {
-          delayedService.completer.complete(const []);
-        }
-      });
-      ArticleService.mockInstance = delayedService;
+    testWidgets(
+      '1. Loading state menampilkan indikator putar dan teks edukasi',
+      (tester) async {
+        final delayedService = _DelayedArticleService();
+        addTearDown(() {
+          if (!delayedService.completer.isCompleted) {
+            delayedService.completer.complete(const []);
+          }
+        });
+        ArticleService.mockInstance = delayedService;
 
-      await tester.pumpWidget(buildTestable(const ArticleManagementScreen()));
-      await tester.pump();
+        await tester.pumpWidget(buildTestable(const ArticleManagementScreen()));
+        await tester.pump();
 
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('Memuat katalog artikel edukasi...'), findsOneWidget);
-      expect(find.text('Memuat data artikel...'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.text('Memuat katalog artikel edukasi...'), findsOneWidget);
+        expect(find.text('Memuat data artikel...'), findsOneWidget);
 
-      delayedService.completer.complete(const []);
-      await tester.pumpAndSettle();
+        delayedService.completer.complete(const []);
+        await tester.pumpAndSettle();
 
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.text('Belum Ada Artikel'), findsOneWidget);
-    });
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text('Belum Ada Artikel'), findsOneWidget);
+      },
+    );
 
-    testWidgets('2. Daftar artikel berhasil dimuat dan menampilkan filter counts', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(800, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
+    testWidgets(
+      '2. Daftar artikel berhasil dimuat dan menampilkan filter counts',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      final articles = [
-        _makeAdminArticle(
-          id: 'art_pub_1',
-          title: 'Pencegahan Aritmia Jantung',
-          category: 'Penyakit Jantung',
-          status: 'published',
-        ),
-        _makeAdminArticle(
-          id: 'art_pub_2',
-          title: 'Pola Makan Rendah Garam',
-          category: 'Nutrisi Sehat',
-          status: 'published',
-        ),
-        _makeAdminArticle(
-          id: 'art_draft_1',
-          title: 'Draf Panduan Tensi 2027',
-          category: 'Pencegahan',
-          status: 'draft',
-        ),
-        _makeAdminArticle(
-          id: 'art_arc_1',
-          title: 'Arsip Protokol Lama',
-          category: 'Pola Hidup',
-          status: 'archived',
-        ),
-      ];
+        final articles = [
+          _makeAdminArticle(
+            id: 'art_pub_1',
+            title: 'Pencegahan Aritmia Jantung',
+            category: 'Penyakit Jantung',
+            status: 'published',
+          ),
+          _makeAdminArticle(
+            id: 'art_pub_2',
+            title: 'Pola Makan Rendah Garam',
+            category: 'Nutrisi Sehat',
+            status: 'published',
+          ),
+          _makeAdminArticle(
+            id: 'art_draft_1',
+            title: 'Draf Panduan Tensi 2027',
+            category: 'Pencegahan',
+            status: 'draft',
+          ),
+          _makeAdminArticle(
+            id: 'art_arc_1',
+            title: 'Arsip Protokol Lama',
+            category: 'Pola Hidup',
+            status: 'archived',
+          ),
+        ];
 
-      final trackingService = _TrackingArticleService(articles);
-      ArticleService.mockInstance = trackingService;
+        final trackingService = _TrackingArticleService(articles);
+        ArticleService.mockInstance = trackingService;
 
-      await tester.pumpWidget(buildTestable(const ArticleManagementScreen()));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(buildTestable(const ArticleManagementScreen()));
+        await tester.pumpAndSettle();
 
-      expect(trackingService.calledMethods, equals(['getAllArticlesForAdmin']));
+        expect(
+          trackingService.calledMethods,
+          equals(['getAllArticlesForAdmin']),
+        );
 
-      // Header info
-      expect(find.text('Katalog Artikel Edukasi'), findsOneWidget);
-      expect(find.text('2 artikel aktif dibaca pasien'), findsOneWidget);
+        // Header info
+        expect(find.text('Katalog Artikel Edukasi'), findsOneWidget);
+        expect(find.text('2 artikel aktif dibaca pasien'), findsOneWidget);
 
-      // Card items
-      expect(find.byType(ArticleCardItem), findsNWidgets(4));
-      expect(find.text('Pencegahan Aritmia Jantung'), findsOneWidget);
-      expect(find.text('Pola Makan Rendah Garam'), findsOneWidget);
-      expect(find.text('Draf Panduan Tensi 2027'), findsOneWidget);
-      expect(find.text('Arsip Protokol Lama'), findsOneWidget);
+        // Card items
+        expect(find.byType(ArticleCardItem), findsNWidgets(4));
+        expect(find.text('Pencegahan Aritmia Jantung'), findsOneWidget);
+        expect(find.text('Pola Makan Rendah Garam'), findsOneWidget);
+        expect(find.text('Draf Panduan Tensi 2027'), findsOneWidget);
+        expect(find.text('Arsip Protokol Lama'), findsOneWidget);
 
-      // Filter chips & counts
-      expect(
-        find.descendant(
-          of: find.widgetWithText(FilterChip, 'Semua'),
-          matching: find.text('4'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.widgetWithText(FilterChip, 'Diterbitkan'),
-          matching: find.text('2'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.widgetWithText(FilterChip, 'Draf'),
-          matching: find.text('1'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.widgetWithText(FilterChip, 'Diarsipkan'),
-          matching: find.text('1'),
-        ),
-        findsOneWidget,
-      );
-    });
+        // Filter chips & counts
+        expect(
+          find.descendant(
+            of: find.widgetWithText(FilterChip, 'Semua'),
+            matching: find.text('4'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.widgetWithText(FilterChip, 'Diterbitkan'),
+            matching: find.text('2'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.widgetWithText(FilterChip, 'Draf'),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.widgetWithText(FilterChip, 'Diarsipkan'),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('3. Filter tab memfilter daftar artikel sesuai status', (
       tester,
@@ -377,53 +383,54 @@ void main() {
       expect(find.text('Artikel Telah Diarsipkan'), findsOneWidget);
     });
 
-    testWidgets('4. Pencarian artikel menyaring judul, kategori, dan ringkasan', (
-      tester,
-    ) async {
-      final articles = [
-        _makeAdminArticle(
-          id: 'art_1',
-          title: 'Hipertensi dan Gagal Ginjal',
-          category: 'Penyakit Jantung',
-          status: 'published',
-          summary: 'Keterkaitan tekanan darah tinggi dengan fungsi ekskresi.',
-        ),
-        _makeAdminArticle(
-          id: 'art_2',
-          title: 'Manfaat Aerobik untuk Miokard',
-          category: 'Olahraga',
-          status: 'published',
-          summary: 'Latihan denyut jantung terukur 30 menit.',
-        ),
-      ];
+    testWidgets(
+      '4. Pencarian artikel menyaring judul, kategori, dan ringkasan',
+      (tester) async {
+        final articles = [
+          _makeAdminArticle(
+            id: 'art_1',
+            title: 'Hipertensi dan Gagal Ginjal',
+            category: 'Penyakit Jantung',
+            status: 'published',
+            summary: 'Keterkaitan tekanan darah tinggi dengan fungsi ekskresi.',
+          ),
+          _makeAdminArticle(
+            id: 'art_2',
+            title: 'Manfaat Aerobik untuk Miokard',
+            category: 'Olahraga',
+            status: 'published',
+            summary: 'Latihan denyut jantung terukur 30 menit.',
+          ),
+        ];
 
-      ArticleService.mockInstance = _TrackingArticleService(articles);
+        ArticleService.mockInstance = _TrackingArticleService(articles);
 
-      await tester.pumpWidget(buildTestable(const ArticleManagementScreen()));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(buildTestable(const ArticleManagementScreen()));
+        await tester.pumpAndSettle();
 
-      // Cari berdasarkan judul: 'Hipertensi'
-      final searchField = find.byType(TextField).first;
-      await tester.enterText(searchField, 'Hipertensi');
-      await tester.pumpAndSettle();
+        // Cari berdasarkan judul: 'Hipertensi'
+        final searchField = find.byType(TextField).first;
+        await tester.enterText(searchField, 'Hipertensi');
+        await tester.pumpAndSettle();
 
-      expect(find.text('Hipertensi dan Gagal Ginjal'), findsOneWidget);
-      expect(find.text('Manfaat Aerobik untuk Miokard'), findsNothing);
+        expect(find.text('Hipertensi dan Gagal Ginjal'), findsOneWidget);
+        expect(find.text('Manfaat Aerobik untuk Miokard'), findsNothing);
 
-      // Cari berdasarkan ringkasan: 'Miokard'
-      await tester.enterText(searchField, 'Miokard');
-      await tester.pumpAndSettle();
+        // Cari berdasarkan ringkasan: 'Miokard'
+        await tester.enterText(searchField, 'Miokard');
+        await tester.pumpAndSettle();
 
-      expect(find.text('Hipertensi dan Gagal Ginjal'), findsNothing);
-      expect(find.text('Manfaat Aerobik untuk Miokard'), findsOneWidget);
+        expect(find.text('Hipertensi dan Gagal Ginjal'), findsNothing);
+        expect(find.text('Manfaat Aerobik untuk Miokard'), findsOneWidget);
 
-      // Bersihkan teks pencarian
-      await tester.enterText(searchField, '');
-      await tester.pumpAndSettle();
+        // Bersihkan teks pencarian
+        await tester.enterText(searchField, '');
+        await tester.pumpAndSettle();
 
-      expect(find.text('Hipertensi dan Gagal Ginjal'), findsOneWidget);
-      expect(find.text('Manfaat Aerobik untuk Miokard'), findsOneWidget);
-    });
+        expect(find.text('Hipertensi dan Gagal Ginjal'), findsOneWidget);
+        expect(find.text('Manfaat Aerobik untuk Miokard'), findsOneWidget);
+      },
+    );
 
     testWidgets('5. Empty state saat katalog kosong sama sekali', (
       tester,
@@ -444,7 +451,9 @@ void main() {
 
       // Pastikan data dummy AdminMockRepository tidak ditampilkan sebagai data Firestore
       expect(
-        find.text('Mengenal Penyakit Jantung Koroner: Gejala & Pencegahan Dini'),
+        find.text(
+          'Mengenal Penyakit Jantung Koroner: Gejala & Pencegahan Dini',
+        ),
         findsNothing,
       );
 
@@ -474,7 +483,10 @@ void main() {
 
       // Cari teks yang tidak ada
       final searchField = find.byType(TextField).first;
-      await tester.enterText(searchField, 'KataKunciYangPastiTidakAdaDiDatabase');
+      await tester.enterText(
+        searchField,
+        'KataKunciYangPastiTidakAdaDiDatabase',
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Tidak Ada Artikel Ditemukan'), findsOneWidget);
@@ -646,10 +658,13 @@ void main() {
         );
         expect(trackingService.calledMethods, isNot(contains('createArticle')));
         expect(trackingService.calledMethods, isNot(contains('updateArticle')));
-        expect(trackingService.calledMethods, isNot(contains('archiveArticle')));
+        expect(
+          trackingService.calledMethods,
+          isNot(contains('archiveArticle')),
+        );
 
         ArticleService.mockInstance = null;
-        expect(ArticleService.instance.isWriteEnabled, isFalse);
+        expect(ArticleService.instance.isWriteEnabled, isTrue);
       },
     );
   });
