@@ -9,7 +9,11 @@ import '../services/chat_service.dart';
 import '../services/profile_service.dart';
 import '../services/theme_service.dart';
 import '../services/doctor_service.dart';
+<<<<<<< HEAD
+import '../services/profile_service.dart';
+=======
 import '../services/call_service.dart';
+>>>>>>> origin
 import 'konsultasi_dokter_page.dart';
 import 'video_call_page.dart';
 import 'welcome_page.dart';
@@ -519,103 +523,6 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
           ],
         ),
         actions: [
-          // TOMBOL MENU JADWAL & BOOKING DOKTER
-          AnimatedBuilder(
-            animation: BookingService.instance,
-            builder: (context, _) {
-              final pending = BookingService.instance.getPendingBookingsCount(
-                doctorUid ?? '',
-                doctorName: doctorName,
-              );
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Center(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => DoctorScheduleBookingPage(
-                              doctorId: doctorUid ?? '',
-                              doctorName: doctorName,
-                              doctorSpecialty: doctorSpecialty,
-                              doctorPhoto: doctorPhoto,
-                            ),
-                          ),
-                        );
-                      },
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF1E293B)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFFE2E8F0),
-                                width: 1.2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: isDark ? 0.2 : 0.04,
-                                  ),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              Icons.calendar_month_rounded,
-                              size: 20,
-                              color: isDark
-                                  ? const Color(0xFF38BDF8)
-                                  : const Color(0xFF0284C7),
-                            ),
-                          ),
-                          if (pending > 0)
-                            Positioned(
-                              top: -3,
-                              right: -3,
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFF59E0B),
-                                  shape: BoxShape.circle,
-                                ),
-                                constraints: const BoxConstraints(
-                                  minWidth: 16,
-                                  minHeight: 16,
-                                ),
-                                child: Text(
-                                  '$pending',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-
           // TOMBOL PUSAT NOTIFIKASI CHAT DOKTER (Desain persis seperti milik Pasien di Home)
           AnimatedBuilder(
             animation: ChatNotificationService.instance,
