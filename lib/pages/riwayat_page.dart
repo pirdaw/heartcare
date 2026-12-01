@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:heartcare/pages/home_page.dart';
-import 'package:heartcare/pages/dokter_page.dart';
-import 'package:heartcare/pages/profil_page.dart';
-import 'package:heartcare/pages/Skrining/screening_input_page.dart';
 import 'package:heartcare/pages/riwayat_model.dart';
 import 'package:heartcare/pages/detail_riwayat_skrining_page.dart';
 import 'package:heartcare/pages/detail_riwayat_konsultasi_page.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/language_service.dart';
+import 'package:heartcare/widgets/heartcare_bottom_nav_bar.dart';
 
 class RiwayatPage extends StatefulWidget {
   const RiwayatPage({super.key});
@@ -212,7 +210,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                   ),
 
                   // 4. BOTTOM NAVIGATION
-                  _bottomNavigation(context, isDark),
+                  const HeartCareBottomNavBar(currentIndex: 3),
                 ],
               ),
             ),
@@ -1110,6 +1108,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
       ),
     );
   }
+<<<<<<< HEAD
 
   // BOTTOM NAVIGATION
   Widget _bottomNavigation(BuildContext context, bool isDark) {
@@ -1238,4 +1237,6 @@ class _RiwayatPageState extends State<RiwayatPage> {
       ),
     );
   }
+=======
+>>>>>>> origin
 }

@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:heartcare/pages/home_page.dart';
-import 'package:heartcare/pages/dokter_page.dart';
-import 'package:heartcare/pages/riwayat_page.dart';
-import 'package:heartcare/pages/Skrining/screening_input_page.dart';
 import '../services/theme_service.dart';
 import '../services/language_service.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
 
 class TentangAplikasiPage extends StatelessWidget {
   const TentangAplikasiPage({super.key});
@@ -351,7 +348,10 @@ class TentangAplikasiPage extends StatelessWidget {
               ),
             ),
           ),
-          bottomNavigationBar: _buildBottomNav(context, isDark: isDark),
+          bottomNavigationBar: const HeartCareBottomNavBar(
+            currentIndex: 4,
+            isSubpage: true,
+          ),
         );
       },
     );
@@ -382,95 +382,6 @@ class TentangAplikasiPage extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildBottomNav(BuildContext context, {bool isDark = false}) {
-    return Container(
-      height: 64,
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: isDark ? const Color(0xFF1E293B) : Colors.grey.shade200,
-          ),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _navItem(context, Icons.home_outlined, tr("Home", "Home"), 0, isDark: isDark),
-          _navItem(context, Icons.favorite_border, tr("Skrining", "Screening"), 1,
-              isDark: isDark),
-          _navItem(context, Icons.person_outline, tr("Dokter", "Doctors"), 2, isDark: isDark),
-          _navItem(context, Icons.description_outlined, tr("Riwayat", "History"), 3,
-              isDark: isDark),
-          _navItem(context, Icons.person_rounded, tr("Profil", "Profile"), 4,
-              active: true, isDark: isDark),
-        ],
-      ),
-    );
-  }
-
-  Widget _navItem(
-    BuildContext context,
-    IconData icon,
-    String label,
-    int index, {
-    bool active = false,
-    bool isDark = false,
-  }) {
-    final activeColor =
-        isDark ? const Color(0xFF38BDF8) : const Color(0xFF1479F5);
-    final inactiveColor = isDark ? const Color(0xFF94A3B8) : Colors.black87;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (active) return;
-        if (index == 0) {
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(builder: (context) => const HomePage()),
-            (route) => false,
-          );
-        } else if (index == 1) {
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => const ScreeningInputPage()));
-        } else if (index == 2) {
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => const PilihDokterPage()));
-        } else if (index == 3) {
-          Navigator.push(context,
-              MaterialPageRoute(builder: (context) => const RiwayatPage()));
-        }
-      },
-      child: SizedBox(
-        width: 55,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 24,
-              color: active ? activeColor : inactiveColor,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                color: active ? activeColor : inactiveColor,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import 'package:flutter/material.dart';
 import '../home_page.dart';
 import '../screening_intro_page.dart';
@@ -187,3 +188,6 @@ class HeartCareBottomNavBar extends StatelessWidget {
     );
   }
 }
+=======
+export '../../widgets/heartcare_bottom_nav_bar.dart';
+>>>>>>> origin

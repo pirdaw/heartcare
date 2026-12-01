@@ -3,16 +3,17 @@ import 'package:heartcare/pages/data_pribadi_page.dart';
 import 'package:heartcare/pages/data_kesehatan_page.dart';
 import 'package:heartcare/pages/pengaturan_page.dart';
 import 'package:heartcare/pages/tentang_aplikasi_page.dart';
-import 'package:heartcare/pages/home_page.dart';
-import 'package:heartcare/pages/dokter_page.dart';
-import 'package:heartcare/pages/riwayat_page.dart';
 import 'package:heartcare/pages/login_page.dart';
+<<<<<<< HEAD
 import 'package:heartcare/pages/screening_intro_page.dart';
+=======
+>>>>>>> origin
 import '../services/profile_service.dart';
 import '../services/theme_service.dart';
 import '../services/auth_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/language_service.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
 
 class ProfilPage extends StatefulWidget {
   const ProfilPage({super.key});
@@ -721,7 +722,7 @@ class _ProfilPageState extends State<ProfilPage> {
                   ),
                 ),
               ),
-              bottomNavigationBar: _buildBottomNav(context, isDark: isDark),
+              bottomNavigationBar: const HeartCareBottomNavBar(currentIndex: 4),
             );
           },
         );
@@ -870,6 +871,7 @@ class _ProfilPageState extends State<ProfilPage> {
       ),
     );
   }
+<<<<<<< HEAD
 
   Widget _buildBottomNav(BuildContext context, {bool isDark = false}) {
     return Container(
@@ -961,4 +963,6 @@ class _ProfilPageState extends State<ProfilPage> {
       ),
     );
   }
+=======
+>>>>>>> origin
 }

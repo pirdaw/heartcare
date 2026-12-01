@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/language_service.dart';
 import '../services/alarm_service.dart';
+import '../services/notification_service.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
+import '../services/reminder_notification_service.dart';
+import 'pengaturan_reminder_page.dart';
 
 // MODEL DATA OBAT & PENGINGAT
 class MedicineReminder {
@@ -182,6 +186,15 @@ class HealthReminderController extends ChangeNotifier {
           if (cleanTime == currentFormattedTime ||
               cleanTime == currentFormattedColon.replaceAll(':', '.')) {
             _lastTriggeredMinute = currentFormattedTime;
+
+            // Trigger notifikasi reminder ala Gojek (in-app banner di semua halaman + status bar HP)
+            ReminderNotificationService.instance.triggerMedicineReminder(
+              medicineName: med.name,
+              dosage: '${med.amount} ${med.unit}',
+              scheduleInfo: med.schedule,
+              time: timeStr.contains('WIB') ? timeStr : '$timeStr WIB',
+              note: med.note,
+            );
             if (onReminderTriggered != null) {
               onReminderTriggered!(med, timeStr);
             }
@@ -289,7 +302,6 @@ class PengingatKesehatanPage extends StatefulWidget {
 
 class _PengingatKesehatanPageState extends State<PengingatKesehatanPage> {
   final HealthReminderController _controller = HealthReminderController();
-  int _currentNavIndex = 3; // Riwayat tab aktif sesuai navigasi utama
   Timer? _snackBarDismissTimer;
   late int _selectedMenuIndex; // 0: Jadwal Alarm, 1: Daftar Obat, 2: Semua Menu
 
@@ -616,6 +628,24 @@ class _PengingatKesehatanPageState extends State<PengingatKesehatanPage> {
               ],
             ),
           ),
+          // Shortcut Pengaturan Reminder Otomatis
+          IconButton(
+            icon: Icon(
+              Icons.tune_rounded,
+              color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+              size: 22,
+            ),
+            tooltip: 'Pengaturan Reminder Otomatis',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const PengaturanReminderPage(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 4),
           // Shortcut Tambah Obat Cepat
           InkWell(
             onTap: _navigateToTambahObat,
@@ -1936,17 +1966,7 @@ class _PengingatKesehatanPageState extends State<PengingatKesehatanPage> {
   }
 
   Widget _buildBottomNavigationBar() {
-    return HeartCareBottomNavBarWidget(
-      currentIndex: _currentNavIndex,
-      onTap: (index) {
-        setState(() {
-          _currentNavIndex = index;
-        });
-        if (index == 0) {
-          Navigator.pop(context);
-        }
-      },
-    );
+    return const HeartCareBottomNavBarWidget(currentIndex: 3);
   }
 }
 
@@ -2357,6 +2377,19 @@ class _TambahObatFormPageState extends State<TambahObatFormPage> {
         );
       }
 
+      // Munculkan notifikasi pop-up melayang di atas layar HP untuk konfirmasi pengingat obat aktif
+      try {
+        NotificationService.instance.showMedicineReminderNotification(
+          context: context,
+          medicineName: updatedMedicine.name,
+          dosage: '${updatedMedicine.amount} ${updatedMedicine.unit}',
+          instruction: updatedMedicine.schedule,
+          time: updatedMedicine.reminderTimes.isNotEmpty
+              ? updatedMedicine.reminderTimes.first
+              : null,
+        );
+      } catch (_) {}
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -2413,6 +2446,19 @@ class _TambahObatFormPageState extends State<TambahObatFormPage> {
           reminderTimes: newMedicine.reminderTimes,
         );
       }
+
+      // Munculkan notifikasi pop-up melayang di atas layar HP untuk konfirmasi pengingat obat aktif
+      try {
+        NotificationService.instance.showMedicineReminderNotification(
+          context: context,
+          medicineName: newMedicine.name,
+          dosage: '${newMedicine.amount} ${newMedicine.unit}',
+          instruction: newMedicine.schedule,
+          time: newMedicine.reminderTimes.isNotEmpty
+              ? newMedicine.reminderTimes.first
+              : null,
+        );
+      } catch (_) {}
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -3601,68 +3647,10 @@ class HeartCareBottomNavBarWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: LanguageService.languageNotifier,
-      builder: (context, _, _) {
-        return ValueListenableBuilder<ThemeMode>(
-          valueListenable: ThemeService.themeModeNotifier,
-          builder: (context, themeMode, _) {
-            final isDark = themeMode == ThemeMode.dark;
-
-            return Container(
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF0F172A) : Colors.white,
-                border: Border(
-                  top: BorderSide(
-                    color: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
-                    width: 1,
-                  ),
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _navItem(Icons.home_outlined, tr('Home', 'Home'), 0, isDark),
-                  _navItem(Icons.favorite_border_rounded, tr('Skrining', 'Screening'), 1, isDark),
-                  _navItem(Icons.medical_services_outlined, tr('Dokter', 'Doctors'), 2, isDark),
-                  _navItem(Icons.description_outlined, tr('Riwayat', 'History'), 3, isDark),
-                  _navItem(Icons.person_outline_rounded, tr('Profil', 'Profile'), 4, isDark),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _navItem(IconData icon, String label, int index, bool isDark) {
-    final bool active = currentIndex == index;
-    final Color activeColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
-    final Color inactiveColor = isDark ? const Color(0xFF64748B) : const Color(0xFF64748B);
-    final Color color = active ? activeColor : inactiveColor;
-
-    return InkWell(
-      onTap: () => onTap?.call(index),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: color,
-                fontWeight: active ? FontWeight.bold : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return HeartCareBottomNavBar(
+      currentIndex: currentIndex,
+      isSubpage: true,
+      onTap: onTap,
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:heartcare/services/language_service.dart';
+import '../widgets/heartcare_bottom_nav_bar.dart';
+import 'package:heartcare/services/reminder_notification_service.dart';
 
 class ChatDokterStaticPage extends StatefulWidget {
   const ChatDokterStaticPage({super.key});
@@ -346,7 +347,10 @@ class _ChatDokterStaticPageState
       // BOTTOM NAVIGATION
       // ========================================================
 
-      bottomNavigationBar: _bottomNavigation(),
+      bottomNavigationBar: const HeartCareBottomNavBar(
+        currentIndex: 2,
+        isSubpage: true,
+      ),
     );
   }
 
@@ -572,100 +576,6 @@ class _ChatDokterStaticPageState
   // ==========================================================
   // BOTTOM NAVIGATION
   // ==========================================================
-
-  Widget _bottomNavigation() {
-    return ValueListenableBuilder<String>(
-      valueListenable: LanguageService.languageNotifier,
-      builder: (context, _, _) {
-        return Container(
-          height: 64,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border(
-              top: BorderSide(
-                color: Colors.grey.shade300,
-              ),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment:
-                MainAxisAlignment.spaceAround,
-            children: [
-
-              _navItem(
-                Icons.home_outlined,
-                tr("Beranda", "Home"),
-                false,
-              ),
-
-              _navItem(
-                Icons.favorite_border,
-                tr("Skrining", "Screening"),
-                false,
-              ),
-
-              _navItem(
-                Icons.person_outline,
-                tr("Dokter", "Doctors"),
-                true,
-              ),
-
-              _navItem(
-                Icons.description_outlined,
-                tr("Riwayat", "History"),
-                false,
-              ),
-
-              _navItem(
-                Icons.person_outline,
-                tr("Profil", "Profile"),
-                false,
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _navItem(
-    IconData icon,
-    String text,
-    bool active,
-  ) {
-    return SizedBox(
-      width: 55,
-      child: Column(
-        mainAxisAlignment:
-            MainAxisAlignment.center,
-        children: [
-
-          Icon(
-            icon,
-            size: 24,
-            color: active
-                ? const Color(0xFF087EFF)
-                : Colors.black87,
-          ),
-
-          const SizedBox(height: 2),
-
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 9.5,
-              color: active
-                  ? const Color(0xFF087EFF)
-                  : Colors.black87,
-              fontWeight: active
-                  ? FontWeight.w600
-                  : FontWeight.w400,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ==========================================================
   // BOTTOM SHEET PENGINGAT
@@ -913,6 +823,15 @@ class _ChatDokterStaticPageState
                       child: ElevatedButton(
                         onPressed: () {
                           Navigator.pop(context);
+
+                          ReminderNotificationService.instance.scheduleConsultationReminder(
+                            doctorName: 'dr. Nurlitta Dwi, Sp.JP',
+                            doctorSpecialty: 'Spesialis Jantung',
+                            timeSlot: '10:00 WIB',
+                            dateDisplay: 'Jumat, 18 September 2026',
+                            timingLabel: selectedReminder,
+                            notifyImmediately: true,
+                          );
 
                           Future.delayed(
                             const Duration(

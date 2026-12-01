@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../services/auth_service.dart';
+import '../widgets/auth_gate.dart';
 import '../widgets/heartcare_auth_widgets.dart';
-import 'doctor_dashboard_page.dart';
 import 'forgot_password_page.dart';
-import 'home_page.dart';
 import 'signup_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -77,10 +77,7 @@ class _LoginPageState extends State<LoginPage> {
             email: email,
             password: password,
           )
-        : await AuthService.instance.signIn(
-            email: email,
-            password: password,
-          );
+        : await AuthService.instance.signIn(email: email, password: password);
 
     if (!mounted) return;
 
@@ -93,24 +90,15 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    final role = await AuthService.instance.getUserRole();
-    if (!mounted) return;
-
-    if (role == 'doctor' || _isDoctorMode) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const DoctorDashboardPage(),
-        ),
-      );
-    } else {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const HomePage(),
-        ),
-      );
-    }
+    // Autentikasi berhasil. Bersihkan seluruh tumpukan navigasi lama (navigation stack)
+    // dan serahkan penentuan dashboard (Admin, Dokter, atau Pasien) sepenuhnya kepada
+    // AuthGate sebagai single source of truth untuk mencegah portal tercampur atau kembali
+    // ke halaman lama saat ditekan back.
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const AuthGate()),
+      (route) => false,
+    );
   }
 
   void _showErrorSnackBar(String message) {
@@ -155,11 +143,12 @@ class _LoginPageState extends State<LoginPage> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  HeartCareBackButton(
-                    onPressed: () => Navigator.pop(context),
-                  ),
+                  HeartCareBackButton(onPressed: () => Navigator.pop(context)),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: isDark
                           ? const Color(0xFF1E293B).withValues(alpha: 0.8)
@@ -173,7 +162,8 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF0284C7).withValues(alpha: 0.08),
+                          color: const Color(0xFF0284C7)
+                              .withValues(alpha: 0.08),
                           blurRadius: 10,
                           offset: const Offset(0, 2),
                         ),
@@ -222,7 +212,10 @@ class _LoginPageState extends State<LoginPage> {
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 26,
+                  vertical: 10,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -236,7 +229,9 @@ class _LoginPageState extends State<LoginPage> {
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: isDark ? const Color(0xFF131D36) : Colors.white,
+                          color: isDark
+                              ? const Color(0xFF131D36)
+                              : Colors.white,
                           border: Border.all(
                             color: isDark
                                 ? const Color(0xFF1E3A5F)
@@ -245,12 +240,14 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF0284C7).withValues(alpha: 0.16),
+                              color: const Color(0xFF0284C7)
+                                  .withValues(alpha: 0.16),
                               blurRadius: 20,
                               offset: const Offset(0, 6),
                             ),
                             BoxShadow(
-                              color: const Color(0xFF38BDF8).withValues(alpha: 0.10),
+                              color: const Color(0xFF38BDF8)
+                                  .withValues(alpha: 0.10),
                               blurRadius: 12,
                               offset: const Offset(0, 2),
                             ),
@@ -274,7 +271,9 @@ class _LoginPageState extends State<LoginPage> {
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.3,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
                         ),
                       ),
                     ),
@@ -316,7 +315,8 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF0284C7).withValues(alpha: 0.06),
+                            color: const Color(0xFF0284C7)
+                                .withValues(alpha: 0.06),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -365,8 +365,8 @@ class _LoginPageState extends State<LoginPage> {
                                     color: !_isDoctorMode
                                         ? Colors.white
                                         : (isDark
-                                            ? const Color(0xFF94A3B8)
-                                            : const Color(0xFF64748B)),
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF64748B)),
                                   ),
                                 ),
                               ),
@@ -413,8 +413,8 @@ class _LoginPageState extends State<LoginPage> {
                                     color: _isDoctorMode
                                         ? Colors.white
                                         : (isDark
-                                            ? const Color(0xFF94A3B8)
-                                            : const Color(0xFF64748B)),
+                                              ? const Color(0xFF94A3B8)
+                                              : const Color(0xFF64748B)),
                                   ),
                                 ),
                               ),
@@ -434,7 +434,9 @@ class _LoginPageState extends State<LoginPage> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF0F172A),
+                        color: isDark
+                            ? const Color(0xFFE2E8F0)
+                            : const Color(0xFF0F172A),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -444,7 +446,8 @@ class _LoginPageState extends State<LoginPage> {
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF0284C7).withValues(alpha: 0.04),
+                            color: const Color(0xFF0284C7)
+                                .withValues(alpha: 0.04),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -457,7 +460,9 @@ class _LoginPageState extends State<LoginPage> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
                         ),
                         decoration: InputDecoration(
                           filled: true,
@@ -469,10 +474,14 @@ class _LoginPageState extends State<LoginPage> {
                               : 'Masukkan alamat email Anda',
                           hintStyle: TextStyle(
                             fontSize: 13.5,
-                            color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                            color: isDark
+                                ? const Color(0xFF64748B)
+                                : const Color(0xFF94A3B8),
                           ),
-                          contentPadding:
-                              const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 15,
+                          ),
                           prefixIcon: Padding(
                             padding: const EdgeInsets.only(left: 12, right: 10),
                             child: Container(
@@ -493,8 +502,10 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                           ),
-                          prefixIconConstraints:
-                              const BoxConstraints(minWidth: 54, minHeight: 36),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 54,
+                            minHeight: 36,
+                          ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide(
@@ -525,7 +536,9 @@ class _LoginPageState extends State<LoginPage> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF0F172A),
+                        color: isDark
+                            ? const Color(0xFFE2E8F0)
+                            : const Color(0xFF0F172A),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -535,7 +548,8 @@ class _LoginPageState extends State<LoginPage> {
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF0284C7).withValues(alpha: 0.04),
+                            color: const Color(0xFF0284C7)
+                                .withValues(alpha: 0.04),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -549,7 +563,9 @@ class _LoginPageState extends State<LoginPage> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
-                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
                         ),
                         decoration: InputDecoration(
                           filled: true,
@@ -559,10 +575,14 @@ class _LoginPageState extends State<LoginPage> {
                           hintText: 'Masukkan kata sandi',
                           hintStyle: TextStyle(
                             fontSize: 13.5,
-                            color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                            color: isDark
+                                ? const Color(0xFF64748B)
+                                : const Color(0xFF94A3B8),
                           ),
-                          contentPadding:
-                              const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 15,
+                          ),
                           prefixIcon: Padding(
                             padding: const EdgeInsets.only(left: 12, right: 10),
                             child: Container(
@@ -583,8 +603,10 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                           ),
-                          prefixIconConstraints:
-                              const BoxConstraints(minWidth: 54, minHeight: 36),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 54,
+                            minHeight: 36,
+                          ),
                           suffixIcon: IconButton(
                             icon: Icon(
                               _obscurePassword
@@ -640,7 +662,9 @@ class _LoginPageState extends State<LoginPage> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                            color: isDark
+                                ? const Color(0xFF38BDF8)
+                                : const Color(0xFF0284C7),
                           ),
                         ),
                       ),
@@ -665,56 +689,53 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 24),
 
                     // ==========================================
-                    // DAFTAR AKUN BARU
+                    // DAFTAR AKUN BARU (KHUSUS PORTAL PASIEN)
                     // ==========================================
-                    Center(
-                      child: RichText(
-                        textAlign: TextAlign.center,
-                        text: TextSpan(
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-                          ),
-                          children: [
-                            TextSpan(
-                              text: _isDoctorMode
-                                  ? 'Belum punya akun dokter? '
-                                  : 'Belum punya akun? ',
+                    if (!_isDoctorMode) ...[
+                      Center(
+                        child: RichText(
+                          textAlign: TextAlign.center,
+                          text: TextSpan(
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF475569),
                             ),
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.middle,
-                              child: GestureDetector(
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => SignupPage(
-                                        initialRole:
-                                            _isDoctorMode ? 'doctor' : 'patient',
+                            children: [
+                              const TextSpan(text: 'Belum punya akun? '),
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => const SignupPage(
+                                          initialRole: 'patient',
+                                        ),
                                       ),
+                                    );
+                                  },
+                                  child: Text(
+                                    'Daftar di sini',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: isDark
+                                          ? const Color(0xFF38BDF8)
+                                          : const Color(0xFF0284C7),
+                                      fontWeight: FontWeight.bold,
                                     ),
-                                  );
-                                },
-                                child: Text(
-                                  _isDoctorMode
-                                      ? 'Daftar Akun Dokter'
-                                      : 'Daftar di sini',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    color: isDark
-                                        ? const Color(0xFF38BDF8)
-                                        : const Color(0xFF0284C7),
-                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-
-                    const SizedBox(height: 24),
+                      const SizedBox(height: 24),
+                    ] else
+                      const SizedBox(height: 8),
                   ],
                 ),
               ),

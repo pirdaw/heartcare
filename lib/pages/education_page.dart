@@ -47,7 +47,7 @@ class _HeartMyth {
 class EducationPage extends StatefulWidget {
   const EducationPage({super.key});
 
-  static const Color primaryTeal = Color(0xFF0098B9);
+  static const Color primaryTeal = primaryBlue;
   static const Color primaryBlue = Color(0xFF0284C7);
   static const Color darkSlate = Color(0xFF0F172A);
   static const Color subSlate = Color(0xFF475569);
@@ -744,7 +744,13 @@ class _EducationPageState extends State<EducationPage> {
               decoration: BoxDecoration(
                 gradient: isSelected
                     ? const LinearGradient(
-                        colors: [Color(0xFF0284C7), Color(0xFF0098B9)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF38BDF8),
+                          Color(0xFF0EA5E9),
+                          Color(0xFF0284C7),
+                        ],
                       )
                     : null,
                 color: isSelected
@@ -756,13 +762,13 @@ class _EducationPageState extends State<EducationPage> {
                       ? Colors.transparent
                       : (isDark
                           ? const Color(0xFF334155)
-                          : const Color(0xFFE2E8F0)),
+                          : const Color(0xFFBAE6FD)),
                   width: 1,
                 ),
                 boxShadow: isSelected
                     ? [
                         BoxShadow(
-                          color: const Color(0xFF0284C7).withValues(alpha: 0.3),
+                          color: const Color(0xFF0EA5E9).withValues(alpha: 0.28),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
@@ -800,16 +806,20 @@ class _EducationPageState extends State<EducationPage> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? const [Color(0xFF16253B), Color(0xFF0B1B2B)]
-              : const [Color(0xFF0284C7), Color(0xFF0369A1)],
+              ? const [Color(0xFF1E293B), Color(0xFF0E2536)]
+              : const [
+                  Color(0xFF38BDF8),
+                  Color(0xFF0EA5E9),
+                  Color(0xFF0284C7),
+                ],
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0284C7)
-                .withValues(alpha: isDark ? 0.2 : 0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+            color: const Color(0xFF0EA5E9)
+                .withValues(alpha: isDark ? 0.18 : 0.25),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -1569,13 +1579,14 @@ class _EducationPageState extends State<EducationPage> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDark
-              ? const Color(0xFF334155)
-              : const Color(0xFFE2E8F0),
+              ? const Color(0xFF1E3A5F)
+              : const Color(0xFFBAE6FD),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.15 : 0.03),
+            color: (isDark ? Colors.black : const Color(0xFF0284C7))
+                .withValues(alpha: isDark ? 0.15 : 0.05),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -1587,31 +1598,43 @@ class _EducationPageState extends State<EducationPage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0284C7).withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: (isDark
+                                ? const Color(0xFF38BDF8)
+                                : const Color(0xFF0EA5E9))
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.format_quote_rounded,
+                        size: 16,
+                        color: isDark
+                            ? const Color(0xFF38BDF8)
+                            : const Color(0xFF0284C7),
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.format_quote_rounded,
-                      size: 16,
-                      color: Color(0xFF0284C7),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Kiat Jantung Hari Ini',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: isDark ? Colors.white : EducationPage.darkSlate,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Kiat Jantung Hari Ini',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : EducationPage.darkSlate,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: _nextTip,
                 borderRadius: BorderRadius.circular(8),
@@ -1619,19 +1642,24 @@ class _EducationPageState extends State<EducationPage> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.refresh_rounded,
                         size: 13,
-                        color: Color(0xFF0284C7),
+                        color: isDark
+                            ? const Color(0xFF38BDF8)
+                            : const Color(0xFF0284C7),
                       ),
-                      const SizedBox(width: 3),
-                      const Text(
+                      const SizedBox(width: 4),
+                      Text(
                         'Ganti Kiat',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0284C7),
+                          color: isDark
+                              ? const Color(0xFF38BDF8)
+                              : const Color(0xFF0284C7),
                         ),
                       ),
                     ],
@@ -2143,13 +2171,13 @@ class _EducationPageState extends State<EducationPage> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? const [Color(0xFF0C2438), Color(0xFF1E293B)]
-              : const [Color(0xFFE0F2FE), Color(0xFFEFF6FF)],
+              ? const [Color(0xFF1E293B), Color(0xFF0E2536)]
+              : const [Color(0xFFEBF6FE), Color(0xFFD4ECFC)],
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: isDark
-              ? const Color(0xFF0284C7).withValues(alpha: 0.4)
+              ? const Color(0xFF1E3A5F)
               : const Color(0xFFBAE6FD),
           width: 1.2,
         ),
@@ -2229,7 +2257,9 @@ class _EducationPageState extends State<EducationPage> {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0284C7),
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF0EA5E9), Color(0xFF0284C7)],
+                          ),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: const Text(
@@ -2273,29 +2303,45 @@ class _EducationPageState extends State<EducationPage> {
             SizedBox(
               width: double.infinity,
               height: 40,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const PilihDokterPage(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.support_agent_rounded, size: 17),
-                label: const Text(
-                  'Pilih Dokter & Mulai Chat',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF0EA5E9), Color(0xFF0284C7)],
                   ),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0EA5E9).withValues(alpha: 0.24),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0284C7),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const PilihDokterPage(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.support_agent_rounded, size: 17),
+                  label: const Text(
+                    'Pilih Dokter & Mulai Chat',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
               ),

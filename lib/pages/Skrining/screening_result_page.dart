@@ -285,25 +285,11 @@ class ScreeningResultPage extends StatelessWidget {
               ),
 
               // ----------------------------------------------------
-              // BOTTOM NAVIGATION BAR (Home aktif sesuai Figma layar 4)
+              // BOTTOM NAVIGATION BAR
               // ----------------------------------------------------
-              HeartCareBottomNavBar(
-                currentIndex: 0,
-                onTap: (index) {
-                  if (index == 0) {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (_) => const HomePage()),
-                      (route) => false,
-                    );
-                  } else if (index == 2) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const PilihDokterPage()),
-                    );
-                  }
-                },
+              const HeartCareBottomNavBar(
+                currentIndex: 1,
+                isSubpage: true,
               ),
             ],
           ),
