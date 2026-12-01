@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -140,7 +140,9 @@ class BookingService extends ChangeNotifier {
           if (item is Map<String, dynamic>) {
             _bookings.add(DoctorBooking.fromMap(item));
           } else if (item is Map) {
-            _bookings.add(DoctorBooking.fromMap(Map<String, dynamic>.from(item)));
+            _bookings.add(
+              DoctorBooking.fromMap(Map<String, dynamic>.from(item)),
+            );
           }
         }
       } else {
@@ -170,7 +172,7 @@ class BookingService extends ChangeNotifier {
         dateKey: 'default',
         dateDisplay: 'Contoh Booking Terjadwal',
         startMinutes: 540, // 09:00
-        endMinutes: 570,   // 09:30 (30 Menit)
+        endMinutes: 570, // 09:30 (30 Menit)
         durationMinutes: 30,
         timeSlot: '09.00–09.30',
         status: 'booked',
@@ -185,7 +187,7 @@ class BookingService extends ChangeNotifier {
         dateKey: 'default',
         dateDisplay: 'Contoh Booking Terjadwal',
         startMinutes: 840, // 14:00
-        endMinutes: 900,   // 15:00 (60 Menit)
+        endMinutes: 900, // 15:00 (60 Menit)
         durationMinutes: 60,
         timeSlot: '14.00–15.00',
         status: 'booked',
@@ -223,13 +225,19 @@ class BookingService extends ChangeNotifier {
       }
 
       // Cek kesesuaian tanggal
-      final bool matchesDate = booking.dateKey == 'default' ||
+      final bool matchesDate =
+          booking.dateKey == 'default' ||
           booking.dateKey == dateKey ||
           booking.dateKey.contains(dateKey) ||
           dateKey.contains(booking.dateKey);
 
       if (matchesDate) {
-        if (checkOverlap(startMinutes, endMinutes, booking.startMinutes, booking.endMinutes)) {
+        if (checkOverlap(
+          startMinutes,
+          endMinutes,
+          booking.startMinutes,
+          booking.endMinutes,
+        )) {
           return true;
         }
       }
@@ -338,14 +346,6 @@ class BookingService extends ChangeNotifier {
     _bookings.add(booking);
     await _persist();
     notifyListeners();
-
-    // Simpan ke Firestore jika koneksi tersedia
-    try {
-      await FirebaseFirestore.instance
-          .collection('consultation_bookings')
-          .doc(booking.id)
-          .set(booking.toMap());
-    } catch (_) {}
 
     return true;
   }

@@ -70,16 +70,6 @@ class AuthService {
       final user = _auth.currentUser;
       if (user != null) {
         markNeedsTokenRefresh(user.uid);
-        final displayName = (user.displayName ?? '').toLowerCase();
-        if (trimmedEmail.toLowerCase().contains('dokter') ||
-            displayName.startsWith('dr.') ||
-            displayName.startsWith('dr ')) {
-          await DoctorService.instance.ensureUserIsDoctor(
-            uid: user.uid,
-            email: user.email ?? trimmedEmail,
-            displayName: user.displayName,
-          );
-        }
       }
 
       return null;
@@ -119,15 +109,15 @@ class AuthService {
       final user = _auth.currentUser;
       if (user != null) {
         markNeedsTokenRefresh(user.uid);
-        // Auto-heal: Pastikan akun langsung terdaftar sebagai dokter di Firestore & cache
-        await DoctorService.instance.ensureUserIsDoctor(
-          uid: user.uid,
-          email: user.email ?? trimmedEmail,
-          displayName: user.displayName,
-        );
-        debugPrint(
-          '[AuthService] Sukses auto-heal akun dokter untuk ${user.uid}',
-        );
+        final verifiedRole = await getUserRoleType(forceRefresh: true);
+        if (verifiedRole == UserRole.disabled) {
+          await _auth.signOut();
+          return 'Akun dokter ini sedang dinonaktifkan oleh Administrator.';
+        }
+        if (verifiedRole != UserRole.doctor && verifiedRole != UserRole.admin) {
+          await _auth.signOut();
+          return 'Akun ini tidak memiliki otorisasi peran Dokter terverifikasi.';
+        }
       }
 
       return null;
@@ -404,14 +394,14 @@ class AuthService {
   Future<void> updateDoctorOnlineStatus(bool isOnline) async {
     final user = _auth.currentUser;
     if (user == null) return;
-    try {
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'isOnline': isOnline,
-      }, SetOptions(merge: true));
-    } catch (_) {}
+    await DoctorService.instance.updateDoctorOnlineStatus(
+      uid: user.uid,
+      isOnline: isOnline,
+    );
   }
 
-  /// Daftar akun khusus dokter dan simpan profil ke Firestore & Cache
+  /// Pendaftaran dokter self-service dari klien diblokir oleh Rules Stage 1B-1.2B
+  /// karena role `'doctor'` dan dokumen `/doctors` wajib dibuat/diverifikasi oleh Admin/backend tepercaya.
   Future<String?> signUpDoctor({
     required String name,
     required String email,
@@ -425,84 +415,13 @@ class AuthService {
     String pengalaman = '10 tahun',
     String tentang = '',
   }) async {
-    final trimmedName = name.trim();
-    final trimmedEmail = email.trim();
-    final trimmedTelepon = telepon.trim();
-    final trimmedSpesialis = spesialis.trim().isEmpty
-        ? 'Spesialis Jantung & Pembuluh Darah'
-        : spesialis.trim();
-    final trimmedSip = sip.trim();
-    final trimmedLokasi = lokasi.trim().isEmpty
-        ? 'Klinik Jantung HeartCare'
-        : lokasi.trim();
-    final trimmedPengalaman = pengalaman.trim().isEmpty
-        ? '10 tahun'
-        : pengalaman.trim();
-    final trimmedJenisKelamin = jenisKelamin.trim();
-
-    if (trimmedName.isEmpty || trimmedEmail.isEmpty || password.isEmpty) {
-      return 'Mohon lengkapi Nama Dokter, Email, dan Kata Sandi.';
-    }
-
-    if (foto.trim().isEmpty) {
-      return 'Foto profil dokter wajib diunggah.';
-    }
-
-    if (trimmedJenisKelamin.isEmpty) {
-      return 'Mohon pilih jenis kelamin dokter.';
-    }
-
-    String formattedName = trimmedName;
-    if (!formattedName.toLowerCase().startsWith('dr.') &&
-        !formattedName.toLowerCase().startsWith('dr ')) {
-      formattedName = 'dr. $formattedName';
-    }
-
-    try {
-      final credential = await _auth.createUserWithEmailAndPassword(
-        email: trimmedEmail,
-        password: password,
-      );
-      final user = credential.user;
-      if (user != null) {
-        await user.updateDisplayName(formattedName);
-
-        final docData = {
-          'uid': user.uid,
-          'nama': formattedName,
-          'email': trimmedEmail,
-          'telepon': trimmedTelepon,
-          'role': 'doctor',
-          'spesialis': trimmedSpesialis,
-          'sip': trimmedSip.isNotEmpty
-              ? trimmedSip
-              : 'SIP-${DateTime.now().millisecondsSinceEpoch % 10000}/2026',
-          'lokasi': trimmedLokasi,
-          'pengalaman': trimmedPengalaman,
-          'jenisKelamin': trimmedJenisKelamin,
-          'tentang': tentang.trim().isNotEmpty ? tentang.trim() : 'Berpengalaman dalam penanganan masalah jantung dan kardiovaskular secara profesional dan komprehensif.',
-          'foto': foto.trim(),
-          'isOnline': true,
-        };
-
-        await DoctorService.instance.registerOrUpdateDoctorInFirestore(
-          docData,
-          uid: user.uid,
-        );
-
-        debugPrint(
-          '[AuthService] Berhasil mendaftarkan akun dokter di Firestore users/${user.uid} dan doctors/${user.uid}',
-        );
-      }
-      return null;
-    } on FirebaseAuthException catch (e) {
-      return _mapError(e);
-    } catch (e) {
-      return 'Gagal mendaftar akun dokter: $e';
-    }
+    debugPrint(
+      '[AuthService] signUpDoctor diblokir di sisi klien: membutuhkan backend verifikasi dokter/Admin.',
+    );
+    return 'Pendaftaran akun dokter memerlukan persetujuan Admin atau layanan backend pendaftaran dokter yang belum tersedia.';
   }
 
-  /// Daftar akun baru dengan nama, email, password, no. telepon, & tanggal lahir.
+  /// Daftar akun pasien baru. Selalu menetapkan role = `'patient'` (anti-eskalasi klien).
   Future<String?> signUp({
     required String name,
     required String email,
@@ -520,15 +439,7 @@ class AuthService {
       return 'Mohon lengkapi semua data wajib.';
     }
 
-    final isDoctorByPattern =
-        role.toLowerCase() == 'doctor' ||
-        role.toLowerCase() == 'dokter' ||
-        trimmedName.toLowerCase().startsWith('dr.') ||
-        trimmedName.toLowerCase().startsWith('dr ') ||
-        trimmedName.toLowerCase().contains('dokter') ||
-        trimmedEmail.toLowerCase().contains('dokter');
-
-    final effectiveRole = isDoctorByPattern ? 'doctor' : role;
+    const effectiveRole = 'patient';
 
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
@@ -545,6 +456,7 @@ class AuthService {
               .collection('users')
               .doc(user.uid)
               .set({
+                'uid': user.uid,
                 'nama': trimmedName,
                 'email': trimmedEmail,
                 'telepon': trimmedTelepon,
@@ -562,14 +474,6 @@ class AuthService {
                 'createdAt': FieldValue.serverTimestamp(),
                 'updatedAt': FieldValue.serverTimestamp(),
               }, SetOptions(merge: true));
-
-          if (isDoctorByPattern) {
-            await DoctorService.instance.ensureUserIsDoctor(
-              uid: user.uid,
-              email: trimmedEmail,
-              displayName: trimmedName,
-            );
-          }
 
           debugPrint(
             '[AuthService] Berhasil menyimpan user ($effectiveRole) ke Firestore users/${user.uid}',

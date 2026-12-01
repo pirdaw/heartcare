@@ -259,9 +259,20 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                 ],
               ),
               body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('users')
-                    .snapshots(),
+                stream: () {
+                  User? activeUser;
+                  try {
+                    activeUser = FirebaseAuth.instance.currentUser;
+                  } catch (_) {}
+                  if (activeUser == null) {
+                    return const Stream<
+                      QuerySnapshot<Map<String, dynamic>>
+                    >.empty();
+                  }
+                  return DoctorService.verifiedActiveDoctorsQuery(
+                    FirebaseFirestore.instance,
+                  ).snapshots();
+                }(),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting &&
                       !snapshot.hasData &&
@@ -1455,7 +1466,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                 content: Text(
                                   ok
                                       ? 'Akun Anda (${currentUser.displayName ?? currentUser.email}) berhasil diaktifkan sebagai Dokter!'
-                                      : 'Gagal mengaktifkan akun dokter.',
+                                      : 'Pendaftaran / aktivasi akun dokter memerlukan verifikasi Admin melalui backend.',
                                 ),
                                 backgroundColor: ok
                                     ? const Color(0xFF10B981)

@@ -1,9 +1,11 @@
 import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'chat_service.dart';
 import 'user_profile_service.dart';
 import 'platform_file_helper.dart';
@@ -125,7 +127,9 @@ class ProfileService {
       await UserProfileService.instance.updateFotoProfil(base64String);
 
       // Sinkronkan ke semua ruang chat aktif pasien ini secara real-time
-      ChatService.instance.updatePatientPhotoInAllChats(key, base64String).catchError((_) {});
+      ChatService.instance
+          .updatePatientPhotoInAllChats(key, base64String)
+          .catchError((_) {});
 
       return path;
     } catch (e) {
@@ -185,7 +189,9 @@ class ProfileService {
       await prefs.remove('user_profile_photo_base64_$key');
 
       await UserProfileService.instance.updateFotoProfil('');
-      ChatService.instance.updatePatientPhotoInAllChats(key, '').catchError((_) {});
+      ChatService.instance
+          .updatePatientPhotoInAllChats(key, '')
+          .catchError((_) {});
     } catch (e) {
       debugPrint('[ProfileService] Error removing profile image: $e');
     }
@@ -231,32 +237,68 @@ class ProfileService {
       ValueNotifier<Map<String, String>>({});
   static final Set<String> _pendingPatientFetches = {};
 
-  /// Mengambil foto profil pasien dari Firestore (dokumen users/UID) jika belum tersedia
-  static Future<void> fetchPatientPhotoFromFirestore(String patientId) async {
+  /// Mengambil foto profil pasien secara aman sesuai Rules Stage 1B-1.2B:
+  /// - Hanya membaca `/users/{uid}` jika `patientId == currentUid`.
+  /// - Untuk peserta lawan bicara (`patientId != currentUid`), hanya membaca dari `/chats/{chatId}` jika `chatId` tersedia.
+  static Future<void> fetchPatientPhotoFromFirestore(
+    String patientId, {
+    String? chatId,
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+  }) async {
     final cleanId = patientId.trim();
+    final cleanChatId = (chatId ?? '').trim();
     if (cleanId.isEmpty || _pendingPatientFetches.contains(cleanId)) return;
+
+    String currentUid = '';
+    try {
+      currentUid =
+          (auth ?? FirebaseAuth.instance).currentUser?.uid.trim() ?? '';
+    } catch (_) {}
+    if (currentUid.isEmpty) return;
+
+    final isSelf = cleanId == currentUid;
+    if (!isSelf && cleanChatId.isEmpty) return;
+
     _pendingPatientFetches.add(cleanId);
 
     try {
-      final snap = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(cleanId)
-          .get()
-          .timeout(const Duration(seconds: 4));
+      final db = firestore ?? FirebaseFirestore.instance;
+      String photo = '';
 
-      if (snap.exists && snap.data() != null) {
-        final data = snap.data()!;
-        final photo = (data['fotoProfil'] as String?)?.trim() ??
-            (data['photoUrl'] as String?)?.trim() ??
-            (data['profileImage'] as String?)?.trim() ??
-            '';
+      if (isSelf) {
+        final snap = await db
+            .collection('users')
+            .doc(cleanId)
+            .get()
+            .timeout(const Duration(seconds: 4));
 
-        if (photo.isNotEmpty) {
-          final currentMap =
-              Map<String, String>.from(patientPhotosNotifier.value);
-          currentMap[cleanId] = photo;
-          patientPhotosNotifier.value = currentMap;
+        if (snap.exists && snap.data() != null) {
+          final data = snap.data()!;
+          photo =
+              (data['fotoProfil'] as String?)?.trim() ??
+              (data['photoUrl'] as String?)?.trim() ??
+              (data['profileImage'] as String?)?.trim() ??
+              '';
         }
+      } else {
+        final chatSnap = await db
+            .collection('chats')
+            .doc(cleanChatId)
+            .get()
+            .timeout(const Duration(seconds: 4));
+        if (chatSnap.exists && chatSnap.data() != null) {
+          final data = chatSnap.data()!;
+          photo = (data['patientPhoto'] as String?)?.trim() ?? '';
+        }
+      }
+
+      if (photo.isNotEmpty) {
+        final currentMap = Map<String, String>.from(
+          patientPhotosNotifier.value,
+        );
+        currentMap[cleanId] = photo;
+        patientPhotosNotifier.value = currentMap;
       }
     } catch (e) {
       debugPrint('[ProfileService] fetchPatientPhotoFromFirestore error: $e');
@@ -306,7 +348,9 @@ class ProfileService {
                   } else {
                     try {
                       final curr = UserProfileService
-                          .instance.currentProfile.fotoProfil
+                          .instance
+                          .currentProfile
+                          .fotoProfil
                           .trim();
                       if (curr.isNotEmpty) resolved = curr;
                     } catch (_) {}
@@ -324,7 +368,9 @@ class ProfileService {
               } else {
                 try {
                   final curr = UserProfileService
-                      .instance.currentProfile.fotoProfil
+                      .instance
+                      .currentProfile
+                      .fotoProfil
                       .trim();
                   if (curr.isNotEmpty) resolved = curr;
                 } catch (_) {}
@@ -353,7 +399,11 @@ class ProfileService {
   }) {
     if (source.isEmpty) {
       return _fallbackPatientAvatar(
-          width: width, height: height, isDark: isDark, fit: fit);
+        width: width,
+        height: height,
+        isDark: isDark,
+        fit: fit,
+      );
     }
 
     // 1. URL Internet
@@ -364,7 +414,11 @@ class ProfileService {
         height: height,
         fit: fit,
         errorBuilder: (context, error, stackTrace) => _fallbackPatientAvatar(
-            width: width, height: height, isDark: isDark, fit: fit),
+          width: width,
+          height: height,
+          isDark: isDark,
+          fit: fit,
+        ),
       );
     }
 
@@ -382,7 +436,11 @@ class ProfileService {
           height: height,
           fit: fit,
           errorBuilder: (context, error, stackTrace) => _fallbackPatientAvatar(
-              width: width, height: height, isDark: isDark, fit: fit),
+            width: width,
+            height: height,
+            isDark: isDark,
+            fit: fit,
+          ),
         );
       } catch (_) {}
     }
@@ -395,7 +453,11 @@ class ProfileService {
         height: height,
         fit: fit,
         errorBuilder: (context, error, stackTrace) => _fallbackPatientAvatar(
-            width: width, height: height, isDark: isDark, fit: fit),
+          width: width,
+          height: height,
+          isDark: isDark,
+          fit: fit,
+        ),
       );
     }
 
@@ -406,12 +468,20 @@ class ProfileService {
       height: height,
       fit: fit,
       errorBuilder: (context, error, stackTrace) => _fallbackPatientAvatar(
-          width: width, height: height, isDark: isDark, fit: fit),
+        width: width,
+        height: height,
+        isDark: isDark,
+        fit: fit,
+      ),
     );
     if (fileWidget != null) return fileWidget;
 
     return _fallbackPatientAvatar(
-        width: width, height: height, isDark: isDark, fit: fit);
+      width: width,
+      height: height,
+      isDark: isDark,
+      fit: fit,
+    );
   }
 
   static Widget _fallbackPatientAvatar({

@@ -11,11 +11,26 @@ import 'platform_file_helper.dart';
 /// Layanan terpusat untuk registrasi, sinkronisasi, dan penemuan akun dokter autentik
 /// dengan sinkronisasi Firestore (users & doctors) + Cache Lokal (SharedPreferences).
 class DoctorService {
-  DoctorService._();
+  DoctorService._({FirebaseFirestore? firestore, FirebaseAuth? auth})
+    : _firestoreOverride = firestore,
+      _authOverride = auth;
+
+  @visibleForTesting
+  factory DoctorService.forTesting({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+  }) {
+    return DoctorService._(firestore: firestore, auth: auth);
+  }
+
   static final DoctorService instance = DoctorService._();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore? _firestoreOverride;
+  final FirebaseAuth? _authOverride;
+
+  FirebaseFirestore get _firestore =>
+      _firestoreOverride ?? FirebaseFirestore.instance;
+  FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
 
   static const String _prefKeyDoctors = 'heartcare_registered_doctors_v2';
 
@@ -34,16 +49,16 @@ class DoctorService {
 
     // 3. Khusus legacy dokter utama: dr. Kavalera Valent, S.T.
     // Wajib memiliki awalan gelar dokter ("dr.") serta gelar "S.T."
-    final rawName =
-        (data['nama'] as String? ?? data['name'] as String? ?? '').toLowerCase();
+    final rawName = (data['nama'] as String? ?? data['name'] as String? ?? '')
+        .toLowerCase();
     final bool hasDrPrefix =
         rawName.startsWith('dr.') || rawName.startsWith('dr ');
     final bool hasValentOrKavalera =
         rawName.contains('valent') || rawName.contains('kavalera');
     final bool hasDegreeST =
         rawName.contains('s.t') ||
-            rawName.contains('s.t.') ||
-            rawName.contains(', st');
+        rawName.contains('s.t.') ||
+        rawName.contains(', st');
 
     if (hasDrPrefix && hasValentOrKavalera && hasDegreeST) {
       return true;
@@ -144,6 +159,28 @@ class DoctorService {
   static bool isRealDoctorAccount(Map<String, dynamic> data, String id) {
     if (!isDoctorDocument(data)) return false;
     return isTargetActiveDoctor(data, id);
+  }
+
+  /// Cek apakah dokumen /doctors/{doctorId} memenuhi kontrak Rules Stage 1B-1.2B
+  /// (role == 'doctor', isActive == true, dan terverifikasi Admin).
+  static bool isVerifiedActiveDoctorDoc(Map<String, dynamic> data, String id) {
+    if (!isRealDoctorAccount(data, id)) return false;
+    final verifiedByAdmin = data['verifiedByAdmin'] == true;
+    final verificationStatus = (data['verificationStatus'] as String? ?? '')
+        .trim()
+        .toLowerCase();
+    return verifiedByAdmin || verificationStatus == 'verified';
+  }
+
+  /// Query direktori dokter terautentikasi yang kompatibel dengan Rules `/doctors` Stage 1B-1.2B.
+  static Query<Map<String, dynamic>> verifiedActiveDoctorsQuery(
+    FirebaseFirestore firestore,
+  ) {
+    return firestore
+        .collection('doctors')
+        .where('role', isEqualTo: 'doctor')
+        .where('isActive', isEqualTo: true)
+        .where('verifiedByAdmin', isEqualTo: true);
   }
 
   /// Bersihkan data dokter dummy dan akun dokter lama dari Cache Lokal (SharedPreferences).
@@ -344,37 +381,59 @@ class DoctorService {
     // Simpan ke cache lokal langsung
     await cacheDoctor(normalized);
 
-    // Simpan ke Firestore users/{uid} dan doctors/{uid}
+    // Simpan hanya ke dokumen dokter yang sudah ada di Firestore (tanpa client create/role escalation)
     try {
-      final payload = {
-        'nama': normalized['nama'],
-        'email': normalized['email'],
-        'telepon': normalized['telepon'],
-        'role': 'doctor',
-        'spesialis': normalized['spesialis'],
-        'sip': normalized['sip'],
-        'lokasi': normalized['lokasi'],
-        'pengalaman': normalized['pengalaman'],
-        'jenisKelamin': normalized['jenisKelamin'],
-        'tentang': normalized['tentang'],
-        'foto': normalized['foto'],
-        'isOnline': normalized['isOnline'],
-        'isActive': normalized['isActive'],
-        'updatedAt': FieldValue.serverTimestamp(),
-      };
+      final cleanId = doctorId.toString().trim();
+      final userRef = _firestore.collection('users').doc(cleanId);
+      final doctorRef = _firestore.collection('doctors').doc(cleanId);
 
-      await _firestore
-          .collection('users')
-          .doc(doctorId.toString())
-          .set(payload, SetOptions(merge: true));
+      final userSnap = await userRef.get();
+      if (userSnap.exists &&
+          userSnap.data() != null &&
+          isDoctorDocument(userSnap.data()!)) {
+        final userUpdatePayload = <String, dynamic>{
+          'nama': normalized['nama'],
+          'email': normalized['email'],
+          'telepon': normalized['telepon'],
+          'noWa': normalized['telepon'],
+          'whatsapp': normalized['telepon'],
+          'spesialis': normalized['spesialis'],
+          'sip': normalized['sip'],
+          'lokasi': normalized['lokasi'],
+          'pengalaman': normalized['pengalaman'],
+          'tentang': normalized['tentang'],
+          'foto': normalized['foto'],
+          'jenisKelamin': normalized['jenisKelamin'],
+          'isOnline': normalized['isOnline'],
+          'updatedAt': FieldValue.serverTimestamp(),
+        };
+        await userRef.update(userUpdatePayload);
+      }
 
-      await _firestore
-          .collection('doctors')
-          .doc(doctorId.toString())
-          .set(payload, SetOptions(merge: true));
+      final docSnap = await doctorRef.get();
+      if (docSnap.exists &&
+          docSnap.data() != null &&
+          isDoctorDocument(docSnap.data()!)) {
+        final doctorUpdatePayload = <String, dynamic>{
+          'nama': normalized['nama'],
+          'telepon': normalized['telepon'],
+          'noWa': normalized['telepon'],
+          'whatsapp': normalized['telepon'],
+          'spesialis': normalized['spesialis'],
+          'sip': normalized['sip'],
+          'lokasi': normalized['lokasi'],
+          'pengalaman': normalized['pengalaman'],
+          'tentang': normalized['tentang'],
+          'foto': normalized['foto'],
+          'jenisKelamin': normalized['jenisKelamin'],
+          'isOnline': normalized['isOnline'],
+          'updatedAt': FieldValue.serverTimestamp(),
+        };
+        await doctorRef.update(doctorUpdatePayload);
+      }
 
       debugPrint(
-        '[DoctorService] Sukses update dokter di Firestore: $doctorId (${normalized['nama']})',
+        '[DoctorService] Sinkronisasi self-update profil dokter selesai: $doctorId (${normalized['nama']})',
       );
     } catch (e) {
       debugPrint('[DoctorService] Peringatan: Firestore write error: $e');
@@ -411,7 +470,6 @@ class DoctorService {
         'noWa': telepon.trim(),
         'whatsapp': telepon.trim(),
         'tentang': tentang.trim(),
-        'role': 'doctor',
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -423,16 +481,22 @@ class DoctorService {
         payload['foto'] = foto;
       }
 
-      // Update Firestore users & doctors
-      await _firestore
-          .collection('users')
-          .doc(uid)
-          .set(payload, SetOptions(merge: true));
+      // Perbarui dokumen existing pada users & doctors tanpa menyentuh field `role` terproteksi
+      final userRef = _firestore.collection('users').doc(uid);
+      final userSnap = await userRef.get();
+      if (userSnap.exists &&
+          userSnap.data() != null &&
+          isDoctorDocument(userSnap.data()!)) {
+        await userRef.update(payload);
+      }
 
-      await _firestore
-          .collection('doctors')
-          .doc(uid)
-          .set(payload, SetOptions(merge: true));
+      final doctorRef = _firestore.collection('doctors').doc(uid);
+      final docSnap = await doctorRef.get();
+      if (docSnap.exists &&
+          docSnap.data() != null &&
+          isDoctorDocument(docSnap.data()!)) {
+        await doctorRef.update(payload);
+      }
 
       // Update Firebase Auth display name jika user sedang login
       final currentUser = _auth.currentUser;
@@ -443,7 +507,12 @@ class DoctorService {
       // Update cache
       final cachedDoc = normalizeDoctorData(
         id: uid,
-        data: {...payload, 'uid': uid, 'email': currentUser?.email ?? ''},
+        data: {
+          ...payload,
+          'role': 'doctor',
+          'uid': uid,
+          'email': currentUser?.email ?? '',
+        },
       );
       await cacheDoctor(cachedDoc);
 
@@ -463,17 +532,28 @@ class DoctorService {
       final payload = {
         'isOnline': isOnline,
         'lastActiveAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
       };
 
-      await _firestore
-          .collection('users')
-          .doc(uid)
-          .set(payload, SetOptions(merge: true));
+      try {
+        final userRef = _firestore.collection('users').doc(uid);
+        final userSnap = await userRef.get();
+        if (userSnap.exists &&
+            userSnap.data() != null &&
+            isDoctorDocument(userSnap.data()!)) {
+          await userRef.update(payload);
+        }
+      } catch (_) {}
 
-      await _firestore
-          .collection('doctors')
-          .doc(uid)
-          .set(payload, SetOptions(merge: true));
+      try {
+        final docRef = _firestore.collection('doctors').doc(uid);
+        final docSnap = await docRef.get();
+        if (docSnap.exists &&
+            docSnap.data() != null &&
+            isDoctorDocument(docSnap.data()!)) {
+          await docRef.update(payload);
+        }
+      } catch (_) {}
 
       // Update cache
       final cached = await getCachedDoctors();
@@ -500,15 +580,21 @@ class DoctorService {
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
-      await _firestore
-          .collection('users')
-          .doc(uid)
-          .set(payload, SetOptions(merge: true));
+      final userRef = _firestore.collection('users').doc(uid);
+      final userSnap = await userRef.get();
+      if (userSnap.exists &&
+          userSnap.data() != null &&
+          isDoctorDocument(userSnap.data()!)) {
+        await userRef.update(payload);
+      }
 
-      await _firestore
-          .collection('doctors')
-          .doc(uid)
-          .set(payload, SetOptions(merge: true));
+      final docRef = _firestore.collection('doctors').doc(uid);
+      final docSnap = await docRef.get();
+      if (docSnap.exists &&
+          docSnap.data() != null &&
+          isDoctorDocument(docSnap.data()!)) {
+        await docRef.update(payload);
+      }
 
       // Update cache
       final cached = await getCachedDoctors();
@@ -527,66 +613,44 @@ class DoctorService {
     }
   }
 
-  /// Pastikan akun user saat ini ditandai sebagai role dokter
+  /// Memverifikasi secara read-only apakah akun sudah berstatus dokter aktif di Firestore.
+  /// Client DILARANG mempromosikan akun atau menulis `role: 'doctor'` secara sepihak.
   Future<bool> ensureUserIsDoctor({
     required String uid,
     required String email,
     String? displayName,
   }) async {
     try {
-      DocumentSnapshot<Map<String, dynamic>>? existingDoc;
-      try {
-        existingDoc = await _firestore.collection('users').doc(uid).get();
-      } catch (_) {}
-
-      final Map<String, dynamic> existingData =
-          (existingDoc != null &&
-              existingDoc.exists &&
-              existingDoc.data() != null)
-          ? existingDoc.data()!
-          : {};
-
-      if (isDoctorDeactivated(existingData)) {
-        debugPrint('[DoctorService] Tidak mengaktifkan kembali dokter nonaktif untuk $uid');
-        return false;
+      final userDoc = await _firestore.collection('users').doc(uid).get();
+      if (userDoc.exists && userDoc.data() != null) {
+        final data = userDoc.data()!;
+        if (isDoctorDocument(data)) {
+          return !isDoctorDeactivated(data);
+        }
       }
 
-      String doctorName =
-          displayName ?? existingData['nama'] ?? 'dr. Dokter HeartCare';
-      if (!doctorName.toLowerCase().startsWith('dr.') &&
-          !doctorName.toLowerCase().startsWith('dr ')) {
-        doctorName = 'dr. $doctorName';
+      final doctorDoc = await _firestore.collection('doctors').doc(uid).get();
+      if (doctorDoc.exists && doctorDoc.data() != null) {
+        final docData = doctorDoc.data()!;
+        if (isDoctorDocument(docData)) {
+          return !isDoctorDeactivated(docData);
+        }
       }
-
-      final normalized = normalizeDoctorData(
-        id: uid,
-        data: {
-          ...existingData,
-          'nama': doctorName,
-          'email': email,
-          'role': 'doctor',
-          'isOnline': true,
-        },
-      );
-
-      await registerOrUpdateDoctorInFirestore(normalized, uid: uid);
-      return true;
+      return false;
     } catch (e) {
-      debugPrint('[DoctorService] ensureUserIsDoctor error: $e');
+      debugPrint(
+        '[DoctorService] ensureUserIsDoctor read-only check error: $e',
+      );
       return false;
     }
   }
 
-  /// Promosikan user yang sedang login saat ini menjadi dokter
+  /// Dinonaktifkan demi keamanan (client-side role escalation dilarang oleh Firestore Rules).
   Future<bool> promoteCurrentUserToDoctor() async {
-    final user = _auth.currentUser;
-    if (user == null) return false;
-
-    return ensureUserIsDoctor(
-      uid: user.uid,
-      email: user.email ?? '',
-      displayName: user.displayName,
+    debugPrint(
+      '[DoctorService] Ditolak: Promosi role ke dokter dari sisi klien dilarang; wajib melalui Admin/backend.',
     );
+    return false;
   }
 
   /// Helper serbaguna untuk menampilkan foto dokter (Base64, Network, Asset, atau File)
