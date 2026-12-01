@@ -9,11 +9,8 @@ import '../services/chat_service.dart';
 import '../services/profile_service.dart';
 import '../services/theme_service.dart';
 import '../services/doctor_service.dart';
-<<<<<<< HEAD
 import '../services/profile_service.dart';
-=======
 import '../services/call_service.dart';
->>>>>>> origin
 import 'konsultasi_dokter_page.dart';
 import 'video_call_page.dart';
 import 'welcome_page.dart';
