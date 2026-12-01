@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/auth_service.dart';
 import '../../../widgets/auth_gate.dart';
+import 'admin_page_background.dart';
 import 'custom_confirmation_dialog.dart';
 
 /// Scaffold adaptif utama untuk Admin Dashboard HeartCare.
@@ -60,11 +61,13 @@ class AdminScaffold extends StatelessWidget {
         final isDesktop = constraints.maxWidth >= 1024;
 
         if (isMobile) {
-          // Layout Mobile dengan AppBar dan BottomNavigationBar
+          // Layout Mobile dengan AppBar dan BottomNavigationBar ala menu Home
           return Scaffold(
-            backgroundColor: const Color(0xFF0F172A),
+            backgroundColor: const Color(0xFFF8FAFC),
             appBar: AppBar(
-              backgroundColor: const Color(0xFF1E293B),
+              backgroundColor: AdminPageBackground.topBarBackgroundColor,
+              foregroundColor: const Color(0xFF0F172A),
+              surfaceTintColor: Colors.transparent,
               elevation: 0,
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -74,7 +77,7 @@ class AdminScaffold extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -83,7 +86,7 @@ class AdminScaffold extends StatelessWidget {
                     email,
                     style: const TextStyle(
                       fontSize: 11,
-                      color: Color(0xFF94A3B8),
+                      color: Color(0xFF475569),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -92,62 +95,90 @@ class AdminScaffold extends StatelessWidget {
               ),
               actions: [
                 ...?actions,
-                IconButton(
-                  tooltip: 'Keluar Akun Admin',
-                  icon: const Icon(
-                    Icons.logout_rounded,
-                    color: Color(0xFFEF4444),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: IconButton(
+                    tooltip: 'Keluar Akun Admin',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: Color(0xFFFECDD3)),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.logout_rounded,
+                      color: Color(0xFFEF4444),
+                      size: 20,
+                    ),
+                    onPressed: () => _handleLogout(context),
                   ),
-                  onPressed: () => _handleLogout(context),
                 ),
               ],
             ),
-            body: SafeArea(child: body),
+            body: AdminPageBackground(useSafeArea: true, child: body),
             floatingActionButton: floatingActionButton,
-            bottomNavigationBar: NavigationBarTheme(
-              data: NavigationBarThemeData(
-                indicatorColor: const Color(0xFF0284C7).withValues(alpha: 0.25),
-                labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                  final isSelected = states.contains(WidgetState.selected);
-                  return TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: isSelected
-                        ? const Color(0xFF38BDF8)
-                        : const Color(0xFF94A3B8),
-                  );
-                }),
-                iconTheme: WidgetStateProperty.resolveWith((states) {
-                  final isSelected = states.contains(WidgetState.selected);
-                  return IconThemeData(
-                    color: isSelected
-                        ? const Color(0xFF38BDF8)
-                        : const Color(0xFF94A3B8),
-                    size: 22,
-                  );
-                }),
-              ),
-              child: NavigationBar(
-                backgroundColor: const Color(0xFF1E293B),
-                selectedIndex: currentIndex,
-                onDestinationSelected: onNavigationChanged,
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.dashboard_outlined),
-                    selectedIcon: Icon(Icons.dashboard_rounded),
-                    label: 'Overview',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.people_outline_rounded),
-                    selectedIcon: Icon(Icons.people_rounded),
-                    label: 'Dokter',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.article_outlined),
-                    selectedIcon: Icon(Icons.article_rounded),
-                    label: 'Artikel',
+            bottomNavigationBar: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: const Border(
+                  top: BorderSide(color: Color(0xFFE2E8F0), width: 0.8),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, -2),
                   ),
                 ],
+              ),
+              child: NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  indicatorColor: Colors.transparent,
+                  labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                    final isSelected = states.contains(WidgetState.selected);
+                    return TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      color: isSelected
+                          ? const Color(0xFF1479F5)
+                          : const Color(0xFF64748B),
+                    );
+                  }),
+                  iconTheme: WidgetStateProperty.resolveWith((states) {
+                    final isSelected = states.contains(WidgetState.selected);
+                    return IconThemeData(
+                      color: isSelected
+                          ? const Color(0xFF1479F5)
+                          : const Color(0xFF64748B),
+                      size: 22,
+                    );
+                  }),
+                ),
+                child: NavigationBar(
+                  backgroundColor: Colors.white,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  selectedIndex: currentIndex,
+                  onDestinationSelected: onNavigationChanged,
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.dashboard_outlined),
+                      selectedIcon: Icon(Icons.dashboard_rounded),
+                      label: 'Overview',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.people_outline_rounded),
+                      selectedIcon: Icon(Icons.people_rounded),
+                      label: 'Dokter',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.article_outlined),
+                      selectedIcon: Icon(Icons.article_rounded),
+                      label: 'Artikel',
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -155,15 +186,15 @@ class AdminScaffold extends StatelessWidget {
 
         // Layout Tablet / Desktop dengan NavigationRail / Sidebar
         return Scaffold(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: const Color(0xFFF8FAFC),
           body: Row(
             children: [
               // Sidebar Navigation
               Container(
                 width: isDesktop ? 250 : 76,
                 decoration: const BoxDecoration(
-                  color: Color(0xFF1E293B),
-                  border: Border(right: BorderSide(color: Color(0xFF334155))),
+                  color: Colors.white,
+                  border: Border(right: BorderSide(color: Color(0xFFE2E8F0))),
                 ),
                 child: Column(
                   children: [
@@ -179,8 +210,7 @@ class AdminScaffold extends StatelessWidget {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0284C7)
-                                  .withValues(alpha: 0.2),
+                              color: const Color(0xFFE0F2FE),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(
@@ -200,14 +230,14 @@ class AdminScaffold extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.white,
+                                      color: Color(0xFF0F172A),
                                     ),
                                   ),
                                   Text(
                                     'Control Center',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: Color(0xFF94A3B8),
+                                      color: Color(0xFF64748B),
                                     ),
                                   ),
                                 ],
@@ -218,7 +248,7 @@ class AdminScaffold extends StatelessWidget {
                       ),
                     ),
 
-                    const Divider(color: Color(0xFF334155), height: 1),
+                    const Divider(color: Color(0xFFE2E8F0), height: 1),
 
                     // Navigation Items
                     Expanded(
@@ -247,7 +277,7 @@ class AdminScaffold extends StatelessWidget {
                       ),
                     ),
 
-                    const Divider(color: Color(0xFF334155), height: 1),
+                    const Divider(color: Color(0xFFE2E8F0), height: 1),
 
                     // Footer Akun Admin & Logout
                     Padding(
@@ -261,7 +291,7 @@ class AdminScaffold extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                color: Color(0xFF0F172A),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -271,7 +301,8 @@ class AdminScaffold extends StatelessWidget {
                               'Custom Claims Verified',
                               style: TextStyle(
                                 fontSize: 10.5,
-                                color: Color(0xFF34D399),
+                                color: Color(0xFF059669),
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -314,10 +345,7 @@ class AdminScaffold extends StatelessWidget {
                         vertical: 14,
                       ),
                       decoration: const BoxDecoration(
-                        color: Color(0xFF1E293B),
-                        border: Border(
-                          bottom: BorderSide(color: Color(0xFF334155)),
-                        ),
+                        color: AdminPageBackground.topBarBackgroundColor,
                       ),
                       child: Row(
                         children: [
@@ -327,7 +355,7 @@ class AdminScaffold extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                color: Color(0xFF0F172A),
                               ),
                             ),
                           ),
@@ -335,7 +363,7 @@ class AdminScaffold extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Expanded(child: body),
+                    Expanded(child: AdminPageBackground(child: body)),
                   ],
                 ),
               ),
@@ -370,12 +398,12 @@ class AdminScaffold extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: isSelected
-                ? const Color(0xFF0284C7).withValues(alpha: 0.18)
+                ? const Color(0xFFE0F2FE)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             border: isSelected
                 ? Border.all(
-                    color: const Color(0xFF38BDF8).withValues(alpha: 0.5),
+                    color: const Color(0xFFBAE6FD),
                   )
                 : null,
           ),
@@ -388,8 +416,8 @@ class AdminScaffold extends StatelessWidget {
                 icon,
                 size: 20,
                 color: isSelected
-                    ? const Color(0xFF38BDF8)
-                    : const Color(0xFF94A3B8),
+                    ? const Color(0xFF0284C7)
+                    : const Color(0xFF64748B),
               ),
               if (isDesktop) ...[
                 const SizedBox(width: 12),
@@ -402,8 +430,8 @@ class AdminScaffold extends StatelessWidget {
                           ? FontWeight.bold
                           : FontWeight.w500,
                       color: isSelected
-                          ? Colors.white
-                          : const Color(0xFF94A3B8),
+                          ? const Color(0xFF0284C7)
+                          : const Color(0xFF475569),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

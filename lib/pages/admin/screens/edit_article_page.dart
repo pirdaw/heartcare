@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/article_service.dart';
 import '../models/admin_models.dart';
+import '../widgets/admin_page_background.dart';
 import 'article_preview_page.dart';
 
 /// Layar 8: Edit Article (`EditArticlePage`)
@@ -316,16 +317,19 @@ class _EditArticlePageState extends State<EditArticlePage> {
         _originalArticle != null;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: AdminPageBackground.topBarBackgroundColor,
+        foregroundColor: const Color(0xFF0F172A),
+        iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
         title: const Text(
           'Edit Artikel Edukasi',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: Color(0xFF0F172A),
           ),
         ),
         actions: [
@@ -333,7 +337,7 @@ class _EditArticlePageState extends State<EditArticlePage> {
             tooltip: 'Pratinjau',
             icon: const Icon(
               Icons.remove_red_eye_outlined,
-              color: Color(0xFF38BDF8),
+              color: Color(0xFF0284C7),
             ),
             onPressed: isReady && !_isSaving ? _openPreview : null,
           ),
@@ -344,13 +348,14 @@ class _EditArticlePageState extends State<EditArticlePage> {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF38BDF8),
+                color: Color(0xFF0284C7),
               ),
             ),
           ),
         ],
       ),
-      body: SafeArea(
+      body: AdminPageBackground(
+        useSafeArea: true,
         child: _buildBody(),
       ),
     );
@@ -368,7 +373,7 @@ class _EditArticlePageState extends State<EditArticlePage> {
             SizedBox(height: 16),
             Text(
               'Memuat data artikel...',
-              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
+              style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
             ),
           ],
         ),
@@ -394,13 +399,13 @@ class _EditArticlePageState extends State<EditArticlePage> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: Color(0xFF0F172A),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 _loadError!,
-                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
+                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 18),
@@ -437,13 +442,13 @@ class _EditArticlePageState extends State<EditArticlePage> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: Color(0xFF0F172A),
                 ),
               ),
               SizedBox(height: 6),
               Text(
                 'Dokumen artikel tidak tersedia atau telah dihapus.',
-                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -467,7 +472,7 @@ class _EditArticlePageState extends State<EditArticlePage> {
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                     ),
                     validator: (v) => v == null || v.trim().isEmpty
                         ? 'Judul wajib diisi'
@@ -494,24 +499,24 @@ class _EditArticlePageState extends State<EditArticlePage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1E293B),
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: const Color(0xFF334155),
+                                color: const Color(0xFFE2E8F0),
                               ),
                             ),
                             child: DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
                                 value: _selectedCategory,
                                 isExpanded: true,
-                                dropdownColor: const Color(0xFF1E293B),
+                                dropdownColor: Colors.white,
                                 icon: const Icon(
                                   Icons.arrow_drop_down_rounded,
-                                  color: Color(0xFF94A3B8),
+                                  color: Color(0xFF64748B),
                                 ),
                                 style: const TextStyle(
                                   fontSize: 13.5,
-                                  color: Colors.white,
+                                  color: Color(0xFF0F172A),
                                 ),
                                 items: _categories
                                     .map(
@@ -543,7 +548,7 @@ class _EditArticlePageState extends State<EditArticlePage> {
                               keyboardType: TextInputType.number,
                               style: const TextStyle(
                                 fontSize: 14,
-                                color: Colors.white,
+                                color: Color(0xFF0F172A),
                               ),
                               validator: (v) {
                                 final n = int.tryParse(v ?? '');
@@ -570,22 +575,22 @@ class _EditArticlePageState extends State<EditArticlePage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF334155)),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: _selectedStatus,
                       isExpanded: true,
-                      dropdownColor: const Color(0xFF1E293B),
+                      dropdownColor: Colors.white,
                       icon: const Icon(
                         Icons.arrow_drop_down_rounded,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                       ),
                       style: const TextStyle(
                         fontSize: 13.5,
-                        color: Colors.white,
+                        color: Color(0xFF0F172A),
                       ),
                       items: _allowedStatusesForOriginal.map((s) {
                         String label = s == 'published'
@@ -608,7 +613,10 @@ class _EditArticlePageState extends State<EditArticlePage> {
                 _buildContainerField(
                   child: TextFormField(
                     controller: _imageController,
-                    style: const TextStyle(fontSize: 13.5, color: Colors.white),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: Color(0xFF0F172A),
+                    ),
                     decoration: const InputDecoration(
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.all(14),
@@ -624,7 +632,10 @@ class _EditArticlePageState extends State<EditArticlePage> {
                   child: TextFormField(
                     controller: _summaryController,
                     maxLines: 2,
-                    style: const TextStyle(fontSize: 13.5, color: Colors.white),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: Color(0xFF0F172A),
+                    ),
                     validator: (v) => v == null || v.trim().isEmpty
                         ? 'Ringkasan wajib diisi'
                         : null,
@@ -646,7 +657,7 @@ class _EditArticlePageState extends State<EditArticlePage> {
                     style: const TextStyle(
                       fontSize: 13.5,
                       height: 1.5,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                     ),
                     validator: (v) => v == null || v.trim().isEmpty
                         ? 'Isi artikel tidak boleh kosong'
@@ -691,7 +702,7 @@ class _EditArticlePageState extends State<EditArticlePage> {
       style: const TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: Color(0xFF94A3B8),
+        color: Color(0xFF475569),
       ),
     );
   }
@@ -699,9 +710,9 @@ class _EditArticlePageState extends State<EditArticlePage> {
   Widget _buildContainerField({required Widget child}) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: child,
     );

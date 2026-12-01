@@ -36,65 +36,65 @@ class StatusBadgeChip extends StatelessWidget {
 
     switch (type) {
       case AdminStatusType.active:
-        bg = const Color(0xFF10B981).withValues(alpha: 0.15);
-        border = const Color(0xFF10B981).withValues(alpha: 0.5);
-        textColor = const Color(0xFF34D399);
+        bg = const Color(0xFFDCFCE7);
+        border = const Color(0xFF86EFAC);
+        textColor = const Color(0xFF15803D);
         icon = Icons.check_circle_rounded;
         label = 'Akun Aktif';
         break;
       case AdminStatusType.inactive:
-        bg = const Color(0xFF64748B).withValues(alpha: 0.15);
-        border = const Color(0xFF64748B).withValues(alpha: 0.5);
-        textColor = const Color(0xFF94A3B8);
+        bg = const Color(0xFFF1F5F9);
+        border = const Color(0xFFCBD5E1);
+        textColor = const Color(0xFF475569);
         icon = Icons.pause_circle_filled_rounded;
         label = 'Nonaktif';
         break;
       case AdminStatusType.verified:
-        bg = const Color(0xFF0284C7).withValues(alpha: 0.18);
-        border = const Color(0xFF38BDF8).withValues(alpha: 0.5);
-        textColor = const Color(0xFF38BDF8);
+        bg = const Color(0xFFE0F2FE);
+        border = const Color(0xFF7DD3FC);
+        textColor = const Color(0xFF0369A1);
         icon = Icons.verified_rounded;
         label = 'SIP Terverifikasi';
         break;
       case AdminStatusType.unverified:
-        bg = const Color(0xFFF59E0B).withValues(alpha: 0.18);
-        border = const Color(0xFFF59E0B).withValues(alpha: 0.5);
-        textColor = const Color(0xFFFBBF24);
+        bg = const Color(0xFFFEF3C7);
+        border = const Color(0xFFFCD34D);
+        textColor = const Color(0xFFB45309);
         icon = Icons.pending_actions_rounded;
         label = 'Menunggu SIP';
         break;
       case AdminStatusType.online:
-        bg = const Color(0xFF10B981).withValues(alpha: 0.2);
-        border = const Color(0xFF10B981);
-        textColor = const Color(0xFF34D399);
+        bg = const Color(0xFFDCFCE7);
+        border = const Color(0xFF86EFAC);
+        textColor = const Color(0xFF15803D);
         icon = Icons.fiber_manual_record_rounded;
         label = 'Online';
         break;
       case AdminStatusType.offline:
-        bg = const Color(0xFF334155).withValues(alpha: 0.4);
-        border = const Color(0xFF475569);
-        textColor = const Color(0xFF94A3B8);
+        bg = const Color(0xFFF1F5F9);
+        border = const Color(0xFFCBD5E1);
+        textColor = const Color(0xFF64748B);
         icon = Icons.fiber_manual_record_outlined;
         label = 'Offline';
         break;
       case AdminStatusType.published:
-        bg = const Color(0xFF10B981).withValues(alpha: 0.15);
-        border = const Color(0xFF10B981).withValues(alpha: 0.5);
-        textColor = const Color(0xFF34D399);
+        bg = const Color(0xFFDCFCE7);
+        border = const Color(0xFF86EFAC);
+        textColor = const Color(0xFF15803D);
         icon = Icons.public_rounded;
         label = 'Diterbitkan';
         break;
       case AdminStatusType.draft:
-        bg = const Color(0xFFF59E0B).withValues(alpha: 0.18);
-        border = const Color(0xFFF59E0B).withValues(alpha: 0.5);
-        textColor = const Color(0xFFFBBF24);
+        bg = const Color(0xFFFEF3C7);
+        border = const Color(0xFFFCD34D);
+        textColor = const Color(0xFFB45309);
         icon = Icons.edit_note_rounded;
         label = 'Draf';
         break;
       case AdminStatusType.archived:
-        bg = const Color(0xFF475569).withValues(alpha: 0.2);
-        border = const Color(0xFF64748B).withValues(alpha: 0.5);
-        textColor = const Color(0xFF94A3B8);
+        bg = const Color(0xFFF1F5F9);
+        border = const Color(0xFFCBD5E1);
+        textColor = const Color(0xFF475569);
         icon = Icons.archive_rounded;
         label = 'Diarsipkan';
         break;

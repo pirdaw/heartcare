@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/admin_mock_repository.dart';
 import '../models/admin_models.dart';
+import '../widgets/admin_page_background.dart';
 import '../widgets/status_badge_chip.dart';
 import '../widgets/custom_confirmation_dialog.dart';
 import 'edit_doctor_page.dart';
@@ -111,34 +112,45 @@ class DoctorDetailPage extends StatelessWidget {
 
         if (doctor == null) {
           return Scaffold(
-            backgroundColor: const Color(0xFF0F172A),
-            appBar: AppBar(backgroundColor: const Color(0xFF1E293B)),
-            body: const Center(
-              child: Text(
-                'Data dokter tidak ditemukan',
-                style: TextStyle(color: Colors.white),
+            backgroundColor: const Color(0xFFF8FAFC),
+            appBar: AppBar(
+              backgroundColor: AdminPageBackground.topBarBackgroundColor,
+              foregroundColor: const Color(0xFF0F172A),
+              iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
+              elevation: 0,
+              surfaceTintColor: Colors.transparent,
+            ),
+            body: const AdminPageBackground(
+              child: Center(
+                child: Text(
+                  'Data dokter tidak ditemukan',
+                  style: TextStyle(color: Color(0xFF0F172A)),
+                ),
               ),
             ),
           );
         }
 
         return Scaffold(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: const Color(0xFFF8FAFC),
           appBar: AppBar(
-            backgroundColor: const Color(0xFF1E293B),
+            backgroundColor: AdminPageBackground.topBarBackgroundColor,
+            foregroundColor: const Color(0xFF0F172A),
+            iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
             elevation: 0,
+            surfaceTintColor: Colors.transparent,
             title: const Text(
               'Detail Profil Dokter',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: Color(0xFF0F172A),
               ),
             ),
             actions: [
               IconButton(
                 tooltip: 'Edit Profil',
-                icon: const Icon(Icons.edit_rounded, color: Color(0xFF38BDF8)),
+                icon: const Icon(Icons.edit_rounded, color: Color(0xFF0284C7)),
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -150,7 +162,8 @@ class DoctorDetailPage extends StatelessWidget {
               ),
             ],
           ),
-          body: SafeArea(
+          body: AdminPageBackground(
+            useSafeArea: true,
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20.0),
               child: Column(
@@ -166,7 +179,7 @@ class DoctorDetailPage extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                        color: const Color(0xFFFFFBEB),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: const Color(0xFFF59E0B)),
                       ),
@@ -175,7 +188,7 @@ class DoctorDetailPage extends StatelessWidget {
                         children: [
                           Icon(
                             Icons.warning_amber_rounded,
-                            color: Color(0xFFF59E0B),
+                            color: Color(0xFFD97706),
                             size: 22,
                           ),
                           SizedBox(width: 10),
@@ -185,7 +198,7 @@ class DoctorDetailPage extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 height: 1.45,
-                                color: Color(0xFFFEF3C7),
+                                color: Color(0xFF92400E),
                               ),
                             ),
                           ),
@@ -210,8 +223,8 @@ class DoctorDetailPage extends StatelessWidget {
                             ? 'Terverifikasi Resmi'
                             : 'Menunggu Verifikasi Admin',
                         valueColor: doctor.verifiedByAdmin
-                            ? const Color(0xFF38BDF8)
-                            : const Color(0xFFF59E0B),
+                            ? const Color(0xFF0284C7)
+                            : const Color(0xFFD97706),
                       ),
                     ],
                   ),
@@ -265,9 +278,20 @@ class DoctorDetailPage extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFEBF6FE), Color(0xFFD4ECFC)],
+        ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: const Color(0xFFBAE6FD), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0284C7).withValues(alpha: 0.10),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -275,7 +299,7 @@ class DoctorDetailPage extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 38,
-                backgroundColor: const Color(0xFF0C4A6E),
+                backgroundColor: Colors.white,
                 child: doctor.foto.isNotEmpty
                     ? ClipOval(
                         child: Image.network(
@@ -286,14 +310,14 @@ class DoctorDetailPage extends StatelessWidget {
                           errorBuilder: (context, error, stackTrace) =>
                               const Icon(
                                 Icons.person_rounded,
-                                color: Color(0xFF38BDF8),
+                                color: Color(0xFF0284C7),
                                 size: 44,
                               ),
                         ),
                       )
                     : const Icon(
                         Icons.medical_services_rounded,
-                        color: Color(0xFF38BDF8),
+                        color: Color(0xFF0284C7),
                         size: 38,
                       ),
               ),
@@ -309,7 +333,7 @@ class DoctorDetailPage extends StatelessWidget {
                         : const Color(0xFF64748B),
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: const Color(0xFF1E293B),
+                      color: Colors.white,
                       width: 3,
                     ),
                   ),
@@ -324,7 +348,7 @@ class DoctorDetailPage extends StatelessWidget {
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: Color(0xFF0F172A),
             ),
           ),
           const SizedBox(height: 4),
@@ -334,7 +358,7 @@ class DoctorDetailPage extends StatelessWidget {
             style: const TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF38BDF8),
+              color: Color(0xFF0284C7),
             ),
           ),
           const SizedBox(height: 12),
@@ -374,16 +398,16 @@ class DoctorDetailPage extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: const Color(0xFF38BDF8), size: 18),
+              Icon(icon, color: const Color(0xFF0284C7), size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -391,14 +415,14 @@ class DoctorDetailPage extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(color: Color(0xFF334155), height: 1),
+          const Divider(color: Color(0xFFE2E8F0), height: 1),
           const SizedBox(height: 10),
           ...items.map(
             (item) => Padding(
@@ -412,11 +436,11 @@ class DoctorDetailPage extends StatelessWidget {
                       item.label,
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                       ),
                     ),
                   ),
-                  const Text(': ', style: TextStyle(color: Color(0xFF94A3B8))),
+                  const Text(': ', style: TextStyle(color: Color(0xFF64748B))),
                   Flexible(
                     flex: 5,
                     child: Text(
@@ -424,7 +448,7 @@ class DoctorDetailPage extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: item.valueColor ?? Colors.white,
+                        color: item.valueColor ?? const Color(0xFF0F172A),
                       ),
                     ),
                   ),
@@ -442,16 +466,16 @@ class DoctorDetailPage extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(Icons.notes_rounded, color: Color(0xFF38BDF8), size: 18),
+              Icon(Icons.notes_rounded, color: Color(0xFF0284C7), size: 18),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -459,7 +483,7 @@ class DoctorDetailPage extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: Color(0xFF0F172A),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -473,7 +497,7 @@ class DoctorDetailPage extends StatelessWidget {
             style: const TextStyle(
               fontSize: 13,
               height: 1.5,
-              color: Color(0xFFCBD5E1),
+              color: Color(0xFF475569),
             ),
           ),
         ],

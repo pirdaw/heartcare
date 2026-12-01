@@ -25,13 +25,20 @@ class DoctorCardItem extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: doctor.isActive
-              ? const Color(0xFF334155)
-              : const Color(0xFF475569).withValues(alpha: 0.5),
+              ? const Color(0xFFE2E8F0)
+              : const Color(0xFFCBD5E1),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0284C7).withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -51,7 +58,7 @@ class DoctorCardItem extends StatelessWidget {
                       children: [
                         CircleAvatar(
                           radius: 26,
-                          backgroundColor: const Color(0xFF0C4A6E),
+                          backgroundColor: const Color(0xFFE0F2FE),
                           child: doctor.foto.isNotEmpty
                               ? ClipOval(
                                   child: Image.network(
@@ -63,14 +70,14 @@ class DoctorCardItem extends StatelessWidget {
                                         (context, error, stackTrace) =>
                                             const Icon(
                                               Icons.person_rounded,
-                                              color: Color(0xFF38BDF8),
+                                              color: Color(0xFF0284C7),
                                               size: 30,
                                             ),
                                   ),
                                 )
                               : const Icon(
                                   Icons.medical_services_rounded,
-                                  color: Color(0xFF38BDF8),
+                                  color: Color(0xFF0284C7),
                                   size: 26,
                                 ),
                         ),
@@ -84,10 +91,10 @@ class DoctorCardItem extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: doctor.isOnline
                                   ? const Color(0xFF10B981)
-                                  : const Color(0xFF64748B),
+                                  : const Color(0xFF94A3B8),
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: const Color(0xFF1E293B),
+                                color: Colors.white,
                                 width: 2,
                               ),
                             ),
@@ -105,7 +112,7 @@ class DoctorCardItem extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: Color(0xFF0F172A),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -116,7 +123,7 @@ class DoctorCardItem extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w500,
-                              color: Color(0xFF38BDF8),
+                              color: Color(0xFF0284C7),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -126,7 +133,7 @@ class DoctorCardItem extends StatelessWidget {
                             'SIP: ${doctor.sip}',
                             style: const TextStyle(
                               fontSize: 11.5,
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -163,7 +170,7 @@ class DoctorCardItem extends StatelessWidget {
                 ),
 
                 const SizedBox(height: 14),
-                const Divider(color: Color(0xFF334155), height: 1),
+                const Divider(color: Color(0xFFE2E8F0), height: 1),
                 const SizedBox(height: 10),
 
                 // Action Bar dengan Expanded location agar tidak overflow horizontal
@@ -200,7 +207,7 @@ class DoctorCardItem extends StatelessWidget {
                         TextButton(
                           onPressed: onEdit,
                           style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFF38BDF8),
+                            foregroundColor: const Color(0xFF0284C7),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,

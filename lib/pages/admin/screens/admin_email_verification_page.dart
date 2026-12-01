@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/auth_service.dart';
 import '../../../widgets/auth_gate.dart';
+import '../widgets/admin_page_background.dart';
 
 /// Halaman Verifikasi Email Administrator (`AdminEmailVerificationPage`).
 ///
@@ -155,8 +156,9 @@ class _AdminEmailVerificationPageState
     final email = user?.email ?? '(Email tidak terdaftar)';
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
-      body: SafeArea(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: AdminPageBackground(
+        useSafeArea: true,
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
@@ -170,10 +172,10 @@ class _AdminEmailVerificationPageState
                     width: 76,
                     height: 76,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
+                      color: const Color(0xFFFFFBEB),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                        color: const Color(0xFFF59E0B),
                         width: 2,
                       ),
                     ),
@@ -181,7 +183,7 @@ class _AdminEmailVerificationPageState
                       child: Icon(
                         Icons.mark_email_unread_rounded,
                         size: 40,
-                        color: Color(0xFFF59E0B),
+                        color: Color(0xFFD97706),
                       ),
                     ),
                   ),
@@ -194,7 +196,7 @@ class _AdminEmailVerificationPageState
                     style: TextStyle(
                       fontSize: 21,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                       letterSpacing: -0.3,
                     ),
                   ),
@@ -207,7 +209,7 @@ class _AdminEmailVerificationPageState
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 1.5,
-                      color: Color(0xFF94A3B8),
+                      color: Color(0xFF64748B),
                     ),
                   ),
 
@@ -218,9 +220,9 @@ class _AdminEmailVerificationPageState
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF334155)),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,7 +232,7 @@ class _AdminEmailVerificationPageState
                             Icon(
                               Icons.email_outlined,
                               size: 16,
-                              color: Color(0xFF38BDF8),
+                              color: Color(0xFF0284C7),
                             ),
                             SizedBox(width: 8),
                             Text(
@@ -238,7 +240,7 @@ class _AdminEmailVerificationPageState
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF94A3B8),
+                                color: Color(0xFF64748B),
                               ),
                             ),
                           ],
@@ -252,7 +254,7 @@ class _AdminEmailVerificationPageState
                                 style: const TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                                  color: Color(0xFF0F172A),
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -264,8 +266,7 @@ class _AdminEmailVerificationPageState
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B)
-                                    .withValues(alpha: 0.15),
+                                color: const Color(0xFFFFFBEB),
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
                                   color: const Color(0xFFF59E0B),
@@ -277,7 +278,7 @@ class _AdminEmailVerificationPageState
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFFF59E0B),
+                                  color: Color(0xFFB45309),
                                 ),
                               ),
                             ),
@@ -295,7 +296,7 @@ class _AdminEmailVerificationPageState
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                        color: const Color(0xFFECFDF5),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: const Color(0xFF10B981)),
                       ),
@@ -304,7 +305,7 @@ class _AdminEmailVerificationPageState
                         children: [
                           const Icon(
                             Icons.check_circle_rounded,
-                            color: Color(0xFF10B981),
+                            color: Color(0xFF059669),
                             size: 20,
                           ),
                           const SizedBox(width: 10),
@@ -314,7 +315,7 @@ class _AdminEmailVerificationPageState
                               style: const TextStyle(
                                 fontSize: 13,
                                 height: 1.4,
-                                color: Color(0xFFD1FAE5),
+                                color: Color(0xFF065F46),
                               ),
                             ),
                           ),
@@ -330,7 +331,7 @@ class _AdminEmailVerificationPageState
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444).withValues(alpha: 0.12),
+                        color: const Color(0xFFFEF2F2),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: const Color(0xFFEF4444)),
                       ),
@@ -339,7 +340,7 @@ class _AdminEmailVerificationPageState
                         children: [
                           const Icon(
                             Icons.error_outline_rounded,
-                            color: Color(0xFFEF4444),
+                            color: Color(0xFFDC2626),
                             size: 20,
                           ),
                           const SizedBox(width: 10),
@@ -349,7 +350,7 @@ class _AdminEmailVerificationPageState
                               style: const TextStyle(
                                 fontSize: 13,
                                 height: 1.4,
-                                color: Color(0xFFFEE2E2),
+                                color: Color(0xFF991B1B),
                               ),
                             ),
                           ),
@@ -412,10 +413,10 @@ class _AdminEmailVerificationPageState
                           ? null
                           : _sendVerificationEmail,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF38BDF8),
+                        foregroundColor: const Color(0xFF0284C7),
                         side: BorderSide(
                           color: _cooldownSeconds > 0
-                              ? const Color(0xFF334155)
+                              ? const Color(0xFFCBD5E1)
                               : const Color(0xFF0284C7),
                         ),
                         shape: RoundedRectangleBorder(
@@ -428,7 +429,7 @@ class _AdminEmailVerificationPageState
                               height: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.2,
-                                color: Color(0xFF38BDF8),
+                                color: Color(0xFF0284C7),
                               ),
                             )
                           : Row(
@@ -441,7 +442,7 @@ class _AdminEmailVerificationPageState
                                   size: 18,
                                   color: _cooldownSeconds > 0
                                       ? const Color(0xFF94A3B8)
-                                      : const Color(0xFF38BDF8),
+                                      : const Color(0xFF0284C7),
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
@@ -453,7 +454,7 @@ class _AdminEmailVerificationPageState
                                     fontWeight: FontWeight.w600,
                                     color: _cooldownSeconds > 0
                                         ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF38BDF8),
+                                        : const Color(0xFF0284C7),
                                   ),
                                 ),
                               ],

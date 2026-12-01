@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/admin_models.dart';
+import '../widgets/admin_page_background.dart';
 import '../widgets/status_badge_chip.dart';
 
 /// Layar 9: Article Preview (`ArticlePreviewPage`)
@@ -21,23 +22,23 @@ class ArticlePreviewPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
-      body: SafeArea(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: AdminPageBackground(
+        useSafeArea: true,
         child: Column(
           children: [
             // Floating Top Banner Mode Pratinjau Admin
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: const BoxDecoration(
-                color: Color(0xFF1E293B),
-                border: Border(bottom: BorderSide(color: Color(0xFF334155))),
+                color: AdminPageBackground.topBarBackgroundColor,
               ),
               child: Row(
                 children: [
                   IconButton(
                     icon: const Icon(
                       Icons.arrow_back_rounded,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                       size: 20,
                     ),
                     onPressed: () => Navigator.pop(context),
@@ -52,14 +53,14 @@ class ArticlePreviewPage extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: Color(0xFF0F172A),
                           ),
                         ),
                         Text(
                           'Tampilan WYSIWYG pasien (ArticleDetailPage)',
                           style: TextStyle(
                             fontSize: 10.5,
-                            color: Color(0xFF38BDF8),
+                            color: Color(0xFF0284C7),
                           ),
                         ),
                       ],
@@ -140,8 +141,7 @@ class ArticlePreviewPage extends StatelessWidget {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0284C7)
-                                .withValues(alpha: 0.2),
+                            color: const Color(0xFFE0F2FE),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
@@ -149,7 +149,7 @@ class ArticlePreviewPage extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF38BDF8),
+                              color: Color(0xFF0284C7),
                             ),
                           ),
                         ),
@@ -159,15 +159,14 @@ class ArticlePreviewPage extends StatelessWidget {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF334155)
-                                .withValues(alpha: 0.5),
+                            color: const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             '${article.readDuration} menit baca',
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFFCBD5E1),
+                              color: Color(0xFF475569),
                             ),
                           ),
                         ),
@@ -190,7 +189,7 @@ class ArticlePreviewPage extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: Color(0xFF0F172A),
                         height: 1.3,
                       ),
                     ),
@@ -203,21 +202,21 @@ class ArticlePreviewPage extends StatelessWidget {
                         const Icon(
                           Icons.calendar_today_outlined,
                           size: 14,
-                          color: Color(0xFF94A3B8),
+                          color: Color(0xFF64748B),
                         ),
                         const SizedBox(width: 6),
                         Text(
                           article.dateFormatted,
                           style: const TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF94A3B8),
+                            color: Color(0xFF64748B),
                           ),
                         ),
                         const SizedBox(width: 14),
                         const Icon(
                           Icons.verified_rounded,
                           size: 14,
-                          color: Color(0xFF10B981),
+                          color: Color(0xFF059669),
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -225,7 +224,7 @@ class ArticlePreviewPage extends StatelessWidget {
                             article.authorName,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF10B981),
+                              color: Color(0xFF059669),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -235,7 +234,7 @@ class ArticlePreviewPage extends StatelessWidget {
                     ),
 
                     const SizedBox(height: 16),
-                    const Divider(color: Color(0xFF334155), height: 1),
+                    const Divider(color: Color(0xFFE2E8F0), height: 1),
                     const SizedBox(height: 16),
 
                     // 5. Excerpt Ringkasan
@@ -243,9 +242,9 @@ class ArticlePreviewPage extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFF334155)),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
                         ),
                         child: Text(
                           article.summary,
@@ -253,7 +252,7 @@ class ArticlePreviewPage extends StatelessWidget {
                             fontSize: 13.5,
                             fontStyle: FontStyle.italic,
                             height: 1.5,
-                            color: Color(0xFFE2E8F0),
+                            color: Color(0xFF334155),
                           ),
                         ),
                       ),
@@ -266,7 +265,7 @@ class ArticlePreviewPage extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 14.5,
                         height: 1.65,
-                        color: Color(0xFFCBD5E1),
+                        color: Color(0xFF1E293B),
                       ),
                     ),
                   ],
@@ -283,7 +282,7 @@ class ArticlePreviewPage extends StatelessWidget {
     return Container(
       width: double.infinity,
       height: 200,
-      color: const Color(0xFF1E293B),
+      color: const Color(0xFFE0F2FE),
       child: const Center(
         child: Icon(Icons.favorite_rounded, color: Color(0xFF0284C7), size: 64),
       ),

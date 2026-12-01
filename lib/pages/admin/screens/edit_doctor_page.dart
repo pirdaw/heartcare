@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/admin_mock_repository.dart';
 import '../models/admin_models.dart';
+import '../widgets/admin_page_background.dart';
 
 /// Layar 5: Edit Doctor (`EditDoctorPage`)
 /// Formulir pembaruan data profil dan status kredensial dokter spesialis.
@@ -105,16 +106,19 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: AdminPageBackground.topBarBackgroundColor,
+        foregroundColor: const Color(0xFF0F172A),
+        iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
         title: const Text(
           'Edit Profil Dokter',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: Color(0xFF0F172A),
           ),
         ),
         actions: [
@@ -125,13 +129,14 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF38BDF8),
+                color: Color(0xFF0284C7),
               ),
             ),
           ),
         ],
       ),
-      body: SafeArea(
+      body: AdminPageBackground(
+        useSafeArea: true,
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20.0),
           child: Form(
@@ -231,10 +236,10 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
                 _buildSectionHeader('Kontrol Status Otorisasi'),
                 const SizedBox(height: 10),
                 Material(
-                  color: const Color(0xFF1E293B),
+                  color: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: Color(0xFF334155)),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -252,20 +257,20 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: Color(0xFF0F172A),
                             ),
                           ),
                           subtitle: const Text(
                             'Dokter dengan status belum terverifikasi dicegah menerima konsultasi pasien.',
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                             ),
                           ),
                           activeThumbColor: const Color(0xFF0284C7),
                           contentPadding: EdgeInsets.zero,
                         ),
-                        const Divider(color: Color(0xFF334155)),
+                        const Divider(color: Color(0xFFE2E8F0)),
                         SwitchListTile(
                           value: _isActive,
                           onChanged: (val) => setState(() => _isActive = val),
@@ -274,14 +279,14 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: Color(0xFF0F172A),
                             ),
                           ),
                           subtitle: const Text(
                             'Jika dinonaktifkan, akun langsung diblokir ke AccountDisabledPage.',
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                             ),
                           ),
                           activeThumbColor: const Color(0xFF10B981),
@@ -327,7 +332,7 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
       style: const TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.bold,
-        color: Colors.white,
+        color: Color(0xFF0F172A),
       ),
     );
   }
@@ -349,29 +354,29 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
           style: const TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF94A3B8),
+            color: Color(0xFF475569),
           ),
         ),
         const SizedBox(height: 6),
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF334155)),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: TextFormField(
             controller: controller,
             keyboardType: keyboardType,
             maxLines: maxLines,
-            style: const TextStyle(fontSize: 14, color: Colors.white),
+            style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
             validator: validator,
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: const TextStyle(
                 fontSize: 13,
-                color: Color(0xFF64748B),
+                color: Color(0xFF94A3B8),
               ),
-              prefixIcon: Icon(icon, color: const Color(0xFF94A3B8), size: 20),
+              prefixIcon: Icon(icon, color: const Color(0xFF64748B), size: 20),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
@@ -398,27 +403,27 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
           style: const TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: Color(0xFF94A3B8),
+            color: Color(0xFF475569),
           ),
         ),
         const SizedBox(height: 6),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF334155)),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: value,
               isExpanded: true,
-              dropdownColor: const Color(0xFF1E293B),
+              dropdownColor: Colors.white,
               icon: const Icon(
                 Icons.arrow_drop_down_rounded,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF64748B),
               ),
-              style: const TextStyle(fontSize: 13.5, color: Colors.white),
+              style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
               items: items.map((item) {
                 return DropdownMenuItem<String>(value: item, child: Text(item));
               }).toList(),

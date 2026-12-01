@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../services/article_service.dart';
 import '../../../services/auth_service.dart';
 import '../models/admin_models.dart';
+import '../widgets/admin_page_background.dart';
 import 'article_preview_page.dart';
 
 /// Layar 7: Create Article (`CreateArticlePage`)
@@ -162,16 +163,19 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: AdminPageBackground.topBarBackgroundColor,
+        foregroundColor: const Color(0xFF0F172A),
+        iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
         title: const Text(
           'Tulis Artikel Baru',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: Color(0xFF0F172A),
           ),
         ),
         actions: [
@@ -180,16 +184,17 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
             icon: const Icon(
               Icons.remove_red_eye_outlined,
               size: 16,
-              color: Color(0xFF38BDF8),
+              color: Color(0xFF0284C7),
             ),
             label: const Text(
               'Pratinjau',
-              style: TextStyle(color: Color(0xFF38BDF8)),
+              style: TextStyle(color: Color(0xFF0284C7)),
             ),
           ),
         ],
       ),
-      body: SafeArea(
+      body: AdminPageBackground(
+        useSafeArea: true,
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20.0),
           child: Form(
@@ -206,7 +211,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                     ),
                     validator: (v) => v == null || v.trim().isEmpty
                         ? 'Judul wajib diisi'
@@ -216,7 +221,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                           'Contoh: Mengenal Gejala Aritmia dan Pencegahan Dini',
                       hintStyle: TextStyle(
                         fontSize: 14,
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF94A3B8),
                       ),
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.all(14),
@@ -240,24 +245,24 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1E293B),
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: const Color(0xFF334155),
+                                color: const Color(0xFFE2E8F0),
                               ),
                             ),
                             child: DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
                                 value: _selectedCategory,
                                 isExpanded: true,
-                                dropdownColor: const Color(0xFF1E293B),
+                                dropdownColor: Colors.white,
                                 icon: const Icon(
                                   Icons.arrow_drop_down_rounded,
-                                  color: Color(0xFF94A3B8),
+                                  color: Color(0xFF64748B),
                                 ),
                                 style: const TextStyle(
                                   fontSize: 13.5,
-                                  color: Colors.white,
+                                  color: Color(0xFF0F172A),
                                 ),
                                 items: _categories.map((cat) {
                                   return DropdownMenuItem(
@@ -287,7 +292,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                               keyboardType: TextInputType.number,
                               style: const TextStyle(
                                 fontSize: 14,
-                                color: Colors.white,
+                                color: Color(0xFF0F172A),
                               ),
                               validator: (v) {
                                 final n = int.tryParse(v ?? '');
@@ -296,10 +301,10 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                               },
                               decoration: const InputDecoration(
                                 hintText: '5',
-                                hintStyle: TextStyle(color: Color(0xFF64748B)),
+                                hintStyle: TextStyle(color: Color(0xFF94A3B8)),
                                 suffixText: 'mnt',
                                 suffixStyle: TextStyle(
-                                  color: Color(0xFF94A3B8),
+                                  color: Color(0xFF64748B),
                                 ),
                                 border: InputBorder.none,
                                 contentPadding: EdgeInsets.all(14),
@@ -320,17 +325,20 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                 _buildContainerField(
                   child: TextFormField(
                     controller: _imageController,
-                    style: const TextStyle(fontSize: 13.5, color: Colors.white),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: Color(0xFF0F172A),
+                    ),
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       hintText: 'assets/images/... atau https://...',
                       hintStyle: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF94A3B8),
                       ),
                       prefixIcon: Icon(
                         Icons.image_outlined,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         size: 20,
                       ),
                       border: InputBorder.none,
@@ -357,14 +365,13 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                             ),
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? const Color(0xFF0284C7)
-                                        .withValues(alpha: 0.25)
-                                  : const Color(0xFF1E293B),
+                                  ? const Color(0xFFE0F2FE)
+                                  : Colors.white,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: isSelected
-                                    ? const Color(0xFF38BDF8)
-                                    : const Color(0xFF334155),
+                                    ? const Color(0xFF0284C7)
+                                    : const Color(0xFFE2E8F0),
                               ),
                             ),
                             child: Row(
@@ -373,8 +380,8 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                                   Icons.photo_library_outlined,
                                   size: 14,
                                   color: isSelected
-                                      ? const Color(0xFF38BDF8)
-                                      : const Color(0xFF94A3B8),
+                                      ? const Color(0xFF0284C7)
+                                      : const Color(0xFF64748B),
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
@@ -387,8 +394,8 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                                         ? FontWeight.bold
                                         : FontWeight.normal,
                                     color: isSelected
-                                        ? Colors.white
-                                        : const Color(0xFF94A3B8),
+                                        ? const Color(0xFF0284C7)
+                                        : const Color(0xFF64748B),
                                   ),
                                 ),
                               ],
@@ -409,7 +416,10 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                   child: TextFormField(
                     controller: _summaryController,
                     maxLines: 2,
-                    style: const TextStyle(fontSize: 13.5, color: Colors.white),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: Color(0xFF0F172A),
+                    ),
                     validator: (v) => v == null || v.trim().isEmpty
                         ? 'Ringkasan wajib diisi'
                         : null,
@@ -417,7 +427,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                       hintText: 'Ringkasan 1-2 kalimat yang tampil pada kartu artikel di dashboard pasien...',
                       hintStyle: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF94A3B8),
                       ),
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.all(14),
@@ -437,7 +447,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                     style: const TextStyle(
                       fontSize: 13.5,
                       height: 1.5,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                     ),
                     validator: (v) => v == null || v.trim().isEmpty
                         ? 'Isi artikel tidak boleh kosong'
@@ -446,7 +456,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
                       hintText: 'Tulis uraian medis, panduan klinis, dan edukasi kesehatan kardiovaskular secara terstruktur...',
                       hintStyle: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF94A3B8),
                       ),
                       border: InputBorder.none,
                       contentPadding: EdgeInsets.all(14),
@@ -513,7 +523,7 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
       style: const TextStyle(
         fontSize: 12.5,
         fontWeight: FontWeight.w600,
-        color: Color(0xFF94A3B8),
+        color: Color(0xFF475569),
       ),
     );
   }
@@ -521,9 +531,9 @@ class _CreateArticlePageState extends State<CreateArticlePage> {
   Widget _buildContainerField({required Widget child}) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: child,
     );

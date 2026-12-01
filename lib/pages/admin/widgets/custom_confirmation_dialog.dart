@@ -54,10 +54,10 @@ class CustomConfirmationDialog extends StatelessWidget {
         : const Color(0xFF0284C7);
 
     return Dialog(
-      backgroundColor: const Color(0xFF1E293B),
+      backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFF334155)),
+        side: const BorderSide(color: Color(0xFFE2E8F0)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(22.0),
@@ -70,7 +70,7 @@ class CustomConfirmationDialog extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.18),
+                    color: accentColor.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -89,7 +89,7 @@ class CustomConfirmationDialog extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                     ),
                   ),
                 ),
@@ -101,7 +101,7 @@ class CustomConfirmationDialog extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 13.5,
                 height: 1.5,
-                color: Color(0xFFCBD5E1),
+                color: Color(0xFF475569),
               ),
             ),
             const SizedBox(height: 24),
@@ -118,7 +118,7 @@ class CustomConfirmationDialog extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF94A3B8),
+                      color: Color(0xFF64748B),
                     ),
                   ),
                 ),

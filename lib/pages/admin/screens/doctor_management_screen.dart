@@ -141,7 +141,7 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: Color(0xFF0F172A),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -150,7 +150,7 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
                             'Total ${doctors.length} dokter terdaftar di sistem',
                             style: const TextStyle(
                               fontSize: 11.5,
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -254,9 +254,9 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFF1E293B),
+              color: Colors.white,
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF334155)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: const Icon(
               Icons.medical_services_outlined,
@@ -270,13 +270,13 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: Color(0xFF0F172A),
             ),
           ),
           const SizedBox(height: 6),
           const Text(
             'Sesuaikan kata kunci pencarian atau filter yang dipilih.',
-            style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 16),
           TextButton.icon(
@@ -289,7 +289,7 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
             icon: const Icon(Icons.refresh_rounded, size: 16),
             label: const Text('Reset Filter'),
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF38BDF8),
+              foregroundColor: const Color(0xFF0284C7),
             ),
           ),
         ],

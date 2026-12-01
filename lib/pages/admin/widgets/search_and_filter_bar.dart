@@ -31,30 +31,30 @@ class SearchAndFilterBar extends StatelessWidget {
         // Search Input Bar
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
+            color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF334155)),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: TextField(
             controller: searchController,
             onChanged: onSearchChanged,
-            style: const TextStyle(fontSize: 14, color: Colors.white),
+            style: const TextStyle(fontSize: 14, color: Color(0xFF0F172A)),
             decoration: InputDecoration(
               hintText: searchHint,
               hintStyle: const TextStyle(
                 fontSize: 13.5,
-                color: Color(0xFF64748B),
+                color: Color(0xFF94A3B8),
               ),
               prefixIcon: const Icon(
                 Icons.search_rounded,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF0284C7),
                 size: 20,
               ),
               suffixIcon: searchController.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(
                         Icons.clear_rounded,
-                        color: Color(0xFF94A3B8),
+                        color: Color(0xFF64748B),
                         size: 18,
                       ),
                       onPressed: () {
@@ -100,7 +100,7 @@ class SearchAndFilterBar extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? Colors.white.withValues(alpha: 0.25)
-                                : const Color(0xFF334155),
+                                : const Color(0xFFE2E8F0),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -110,7 +110,7 @@ class SearchAndFilterBar extends StatelessWidget {
                               fontWeight: FontWeight.bold,
                               color: isSelected
                                   ? Colors.white
-                                  : const Color(0xFF94A3B8),
+                                  : const Color(0xFF475569),
                             ),
                           ),
                         ),
@@ -119,19 +119,19 @@ class SearchAndFilterBar extends StatelessWidget {
                   ),
                   selected: isSelected,
                   onSelected: (_) => onFilterSelected(filter),
-                  backgroundColor: const Color(0xFF1E293B),
+                  backgroundColor: Colors.white,
                   selectedColor: const Color(0xFF0284C7),
                   labelStyle: TextStyle(
                     fontSize: 12.5,
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: isSelected ? Colors.white : const Color(0xFF94A3B8),
+                    color: isSelected ? Colors.white : const Color(0xFF475569),
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                     side: BorderSide(
                       color: isSelected
-                          ? const Color(0xFF38BDF8)
-                          : const Color(0xFF334155),
+                          ? const Color(0xFF0284C7)
+                          : const Color(0xFFE2E8F0),
                     ),
                   ),
                   showCheckmark: false,

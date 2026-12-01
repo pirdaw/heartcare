@@ -327,7 +327,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: Color(0xFF0F172A),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -338,7 +338,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
                             : '${filterCounts['Diterbitkan']} artikel aktif dibaca pasien',
                         style: const TextStyle(
                           fontSize: 11.5,
-                          color: Color(0xFF94A3B8),
+                          color: Color(0xFF64748B),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -439,7 +439,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
             'Memuat katalog artikel edukasi...',
             style: TextStyle(
               fontSize: 13.5,
-              color: Color(0xFF94A3B8),
+              color: Color(0xFF64748B),
             ),
           ),
         ],
@@ -475,7 +475,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: Color(0xFF0F172A),
               ),
               textAlign: TextAlign.center,
             ),
@@ -484,7 +484,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
               _errorMessage ?? 'Terjadi kesalahan pada layanan artikel.',
               style: const TextStyle(
                 fontSize: 12.5,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF64748B),
               ),
               textAlign: TextAlign.center,
               maxLines: 3,
@@ -523,9 +523,9 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
+                color: Colors.white,
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF334155)),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
               child: const Icon(
                 Icons.article_outlined,
@@ -539,13 +539,13 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: Color(0xFF0F172A),
               ),
             ),
             const SizedBox(height: 6),
             const Text(
               'Mulai susun dan terbitkan artikel edukasi kesehatan jantung.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+              style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 18),
@@ -587,9 +587,9 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFF1E293B),
+              color: Colors.white,
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF334155)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
             child: const Icon(
               Icons.article_outlined,
@@ -603,13 +603,13 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.white,
+              color: Color(0xFF0F172A),
             ),
           ),
           const SizedBox(height: 6),
           const Text(
             'Sesuaikan kata kunci pencarian atau filter tab.',
-            style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+            style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 16),
           TextButton.icon(
@@ -622,7 +622,7 @@ class _ArticleManagementScreenState extends State<ArticleManagementScreen> {
             icon: const Icon(Icons.refresh_rounded, size: 16),
             label: const Text('Reset Filter'),
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF38BDF8),
+              foregroundColor: const Color(0xFF0284C7),
             ),
           ),
         ],

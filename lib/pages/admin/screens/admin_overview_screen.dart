@@ -154,7 +154,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                             icon: Icons.article_rounded,
                             accentColor: _articlesErrorMessage != null
                                 ? const Color(0xFFEF4444)
-                                : const Color(0xFF38BDF8),
+                                : const Color(0xFF0284C7),
                             onTap: widget.onNavigateToArticles,
                           ),
                         ],
@@ -170,44 +170,65 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: Color(0xFF0F172A),
                     ),
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const AddDoctorPage(),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [
+                                Color(0xFF0EA5E9),
+                                Color(0xFF0284C7),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF0284C7)
+                                    .withValues(alpha: 0.25),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
                               ),
-                            );
-                          },
-                          icon: const Icon(
-                            Icons.person_add_alt_1_rounded,
-                            size: 18,
+                            ],
                           ),
-                          label: const Text(
-                            'Tambah Dokter',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.bold,
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const AddDoctorPage(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(
+                              Icons.person_add_alt_1_rounded,
+                              size: 18,
                             ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0284C7),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 14,
+                            label: const Text(
+                              'Tambah Dokter',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.transparent,
+                              shadowColor: Colors.transparent,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 14,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                           ),
                         ),
@@ -234,9 +255,13 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                             ),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1E293B),
-                            foregroundColor: const Color(0xFF38BDF8),
-                            side: const BorderSide(color: Color(0xFF0284C7)),
+                            backgroundColor: Colors.white,
+                            foregroundColor: const Color(0xFF0284C7),
+                            elevation: 0,
+                            side: const BorderSide(
+                              color: Color(0xFFBAE6FD),
+                              width: 1.2,
+                            ),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 14,
@@ -262,7 +287,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: Color(0xFF0F172A),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -272,7 +297,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                         onPressed: widget.onNavigateToDoctors,
                         child: const Text(
                           'Lihat Semua',
-                          style: TextStyle(color: Color(0xFF38BDF8)),
+                          style: TextStyle(
+                            color: Color(0xFF0284C7),
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -283,9 +311,9 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFF334155)),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
                       child: const Row(
                         children: [
@@ -298,7 +326,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                             child: Text(
                               'Seluruh dokter terdaftar telah aktif dan SIP terverifikasi.',
                               style: TextStyle(
-                                color: Color(0xFFCBD5E1),
+                                color: Color(0xFF475569),
                                 fontSize: 13,
                               ),
                             ),
@@ -313,18 +341,18 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B),
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFF334155)),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
                           child: Row(
                             children: [
                               const CircleAvatar(
                                 radius: 18,
-                                backgroundColor: Color(0xFF0C4A6E),
+                                backgroundColor: Color(0xFFE0F2FE),
                                 child: Icon(
                                   Icons.person_rounded,
-                                  color: Color(0xFF38BDF8),
+                                  color: Color(0xFF0284C7),
                                   size: 20,
                                 ),
                               ),
@@ -338,7 +366,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                       style: const TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.bold,
-                                        color: Colors.white,
+                                        color: Color(0xFF0F172A),
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -348,7 +376,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                       'SIP: ${doc.sip}',
                                       style: const TextStyle(
                                         fontSize: 11,
-                                        color: Color(0xFF94A3B8),
+                                        color: Color(0xFF64748B),
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -370,7 +398,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                 constraints: const BoxConstraints(),
                                 icon: const Icon(
                                   Icons.chevron_right_rounded,
-                                  color: Color(0xFF94A3B8),
+                                  color: Color(0xFF64748B),
                                   size: 20,
                                 ),
                                 onPressed: () {
@@ -401,7 +429,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: Color(0xFF0F172A),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -411,7 +439,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                         onPressed: widget.onNavigateToArticles,
                         child: const Text(
                           'Kelola Artikel',
-                          style: TextStyle(color: Color(0xFF38BDF8)),
+                          style: TextStyle(
+                            color: Color(0xFF0284C7),
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -438,7 +469,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: const Color(0xFFEF4444).withValues(alpha: 0.4),
@@ -458,7 +489,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                 child: Text(
                                   'Gagal memuat daftar artikel',
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: Color(0xFF0F172A),
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -470,7 +501,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                           Text(
                             _articlesErrorMessage!,
                             style: const TextStyle(
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                               fontSize: 12,
                             ),
                             maxLines: 2,
@@ -500,22 +531,22 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFF334155)),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
                       child: const Row(
                         children: [
                           Icon(
                             Icons.info_outline_rounded,
-                            color: Color(0xFF94A3B8),
+                            color: Color(0xFF64748B),
                           ),
                           SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               'Belum ada artikel edukasi terdaftar di katalog.',
                               style: TextStyle(
-                                color: Color(0xFF94A3B8),
+                                color: Color(0xFF64748B),
                                 fontSize: 13,
                               ),
                             ),
@@ -541,23 +572,22 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                             margin: const EdgeInsets.only(bottom: 8),
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1E293B),
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(12),
                               border:
-                                  Border.all(color: const Color(0xFF334155)),
+                                  Border.all(color: const Color(0xFFE2E8F0)),
                             ),
                             child: Row(
                               children: [
                                 Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF0284C7)
-                                        .withValues(alpha: 0.15),
+                                    color: const Color(0xFFE0F2FE),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: const Icon(
                                     Icons.menu_book_rounded,
-                                    color: Color(0xFF38BDF8),
+                                    color: Color(0xFF0284C7),
                                     size: 20,
                                   ),
                                 ),
@@ -572,7 +602,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                         style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
-                                          color: Colors.white,
+                                          color: Color(0xFF0F172A),
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -581,7 +611,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                         '${art.category} • ${art.readDuration} mnt baca',
                                         style: const TextStyle(
                                           fontSize: 11,
-                                          color: Color(0xFF94A3B8),
+                                          color: Color(0xFF64748B),
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -614,89 +644,142 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
   Widget _buildSessionCard({required String email, required String uid}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF334155)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0284C7).withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFF38BDF8), width: 1),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.verified_user_rounded,
-                  color: Color(0xFF38BDF8),
-                  size: 15,
-                ),
-                SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    'Akses Administrator Terverifikasi (Custom Claims)',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF38BDF8),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              const CircleAvatar(
-                radius: 20,
-                backgroundColor: Color(0xFF0284C7),
-                child: Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      email,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'UID: $uid',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xFF94A3B8),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF38BDF8),
+            Color(0xFF0EA5E9),
+            Color(0xFF0284C7),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0EA5E9).withValues(alpha: 0.25),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -25,
+              top: -25,
+              child: Container(
+                width: 130,
+                height: 130,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.10),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 40,
+              bottom: -35,
+              child: Container(
+                width: 90,
+                height: 90,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.45),
+                        width: 1,
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.verified_user_rounded,
+                          color: Colors.white,
+                          size: 14,
+                        ),
+                        SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Akses Administrator Terverifikasi (Custom Claims)',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const CircleAvatar(
+                        radius: 20,
+                        backgroundColor: Colors.white,
+                        child: Icon(
+                          Icons.admin_panel_settings_rounded,
+                          color: Color(0xFF0284C7),
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              email,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'UID: $uid',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white.withValues(alpha: 0.90),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

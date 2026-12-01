@@ -41,9 +41,16 @@ class ArticleCardItem extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF334155)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0284C7).withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -96,8 +103,7 @@ class ArticleCardItem extends StatelessWidget {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0284C7)
-                                  .withValues(alpha: 0.15),
+                              color: const Color(0xFFE0F2FE),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -105,7 +111,7 @@ class ArticleCardItem extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF38BDF8),
+                                color: Color(0xFF0284C7),
                               ),
                             ),
                           ),
@@ -113,7 +119,7 @@ class ArticleCardItem extends StatelessWidget {
                             '${article.readDuration} mnt',
                             style: const TextStyle(
                               fontSize: 11,
-                              color: Color(0xFF94A3B8),
+                              color: Color(0xFF64748B),
                             ),
                           ),
                           StatusBadgeChip(
@@ -131,7 +137,7 @@ class ArticleCardItem extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.bold,
-                          color: Colors.white,
+                          color: Color(0xFF0F172A),
                           height: 1.3,
                         ),
                         maxLines: 2,
@@ -145,7 +151,7 @@ class ArticleCardItem extends StatelessWidget {
                         article.summary,
                         style: const TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF94A3B8),
+                          color: Color(0xFF64748B),
                           height: 1.3,
                         ),
                         maxLines: 1,
@@ -175,7 +181,7 @@ class ArticleCardItem extends StatelessWidget {
                               TextButton(
                                 onPressed: onPreview,
                                 style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFF38BDF8),
+                                  foregroundColor: const Color(0xFF0284C7),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 6,
                                     vertical: 2,
@@ -195,7 +201,7 @@ class ArticleCardItem extends StatelessWidget {
                               TextButton(
                                 onPressed: onEdit,
                                 style: TextButton.styleFrom(
-                                  foregroundColor: Colors.white,
+                                  foregroundColor: const Color(0xFF334155),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 6,
                                     vertical: 2,
@@ -287,7 +293,7 @@ class ArticleCardItem extends StatelessWidget {
 
   Widget _imageFallback() {
     return Container(
-      color: const Color(0xFF0F172A),
+      color: const Color(0xFFE0F2FE),
       child: const Center(
         child: Icon(Icons.article_rounded, color: Color(0xFF0284C7), size: 32),
       ),
