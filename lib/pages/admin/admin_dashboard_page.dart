@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'widgets/admin_scaffold.dart';
@@ -14,7 +15,9 @@ import 'screens/article_management_screen.dart';
 ///
 /// Memenuhi seluruh kontrak keamanan Custom Claims `{ admin: true }`.
 class AdminDashboardPage extends StatefulWidget {
-  const AdminDashboardPage({super.key});
+  final FirebaseFirestore? firestore;
+
+  const AdminDashboardPage({super.key, this.firestore});
 
   @override
   State<AdminDashboardPage> createState() => _AdminDashboardPageState();
@@ -44,10 +47,11 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         currentBody = AdminOverviewScreen(
           onNavigateToDoctors: () => _onNavigationChanged(1),
           onNavigateToArticles: () => _onNavigationChanged(2),
+          firestore: widget.firestore,
         );
         break;
       case 1:
-        currentBody = const DoctorManagementScreen();
+        currentBody = DoctorManagementScreen(firestore: widget.firestore);
         break;
       case 2:
         currentBody = const ArticleManagementScreen();
@@ -56,6 +60,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         currentBody = AdminOverviewScreen(
           onNavigateToDoctors: () => _onNavigationChanged(1),
           onNavigateToArticles: () => _onNavigationChanged(2),
+          firestore: widget.firestore,
         );
     }
 

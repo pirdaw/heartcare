@@ -12,11 +12,13 @@ import 'package:heartcare/pages/admin/widgets/custom_confirmation_dialog.dart';
 import 'package:heartcare/pages/admin/widgets/metric_summary_card.dart';
 import 'package:heartcare/services/article_service.dart';
 import 'package:heartcare/services/auth_service.dart';
+import 'package:heartcare/services/doctor_service.dart';
 
 import 'helpers/mock_firebase.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late Map<String, Map<String, dynamic>> doctorMockStore;
 
   setUpAll(() async {
     await setupMockFirebase();
@@ -33,12 +35,20 @@ void main() {
       isWriteEnabled: false,
       mockStore: mockStore,
     );
+    doctorMockStore = <String, Map<String, dynamic>>{
+      for (final doc in AdminMockRepository.instance.doctors)
+        doc.uid: doc.toMap(),
+    };
+    DoctorService.mockInstance = DoctorService.forTesting(
+      mockStore: doctorMockStore,
+    );
   });
 
   tearDown(() {
     AdminMockRepository.instance.reset();
     AuthService.mockCurrentUser = null;
     ArticleService.mockInstance = null;
+    DoctorService.mockInstance = null;
   });
 
   Widget buildTestableWidget(Widget child) {
@@ -281,11 +291,9 @@ void main() {
           await tester.tap(find.text('Ya, Nonaktifkan'));
           await tester.pumpAndSettle();
 
-          // Verifikasi snackbar & state lokal
+          // Verifikasi snackbar & state
           expect(find.textContaining('telah dinonaktifkan'), findsOneWidget);
-          final repo = AdminMockRepository.instance;
-          final doc = repo.doctors.firstWhere((d) => d.uid == 'doc_mock_001');
-          expect(doc.isActive, isFalse);
+          expect(doctorMockStore['doc_mock_001']?['isActive'], isFalse);
         },
       );
 
@@ -378,13 +386,14 @@ void main() {
         await tester.tap(submitButton);
         await tester.pumpAndSettle();
 
-        // Verifikasi dokter bertambah di mock repository
-        final repo = AdminMockRepository.instance;
+        // Verifikasi dokter bertambah di store
         expect(
-          repo.doctors.any((d) => d.email == 'farhan.malik@heartcare.id'),
+          doctorMockStore.values.any(
+            (d) => d['email'] == 'farhan.malik@heartcare.id',
+          ),
           isTrue,
         );
-        expect(repo.doctors.length, 5);
+        expect(doctorMockStore.length, 5);
       },
     );
   });
@@ -432,10 +441,10 @@ void main() {
         // Verifikasi kembali ke detail dan data terupdate
         expect(find.byType(EditDoctorPage), findsNothing);
         expect(find.text('dr. Siti Rahma, Sp.JP (Konsultan)'), findsOneWidget);
-        final doc = AdminMockRepository.instance.doctors.firstWhere(
-          (d) => d.uid == 'doc_mock_001',
+        expect(
+          doctorMockStore['doc_mock_001']?['nama'],
+          'dr. Siti Rahma, Sp.JP (Konsultan)',
         );
-        expect(doc.nama, 'dr. Siti Rahma, Sp.JP (Konsultan)');
       },
     );
 
@@ -466,10 +475,7 @@ void main() {
         await tester.tap(find.text('Verifikasi SIP'));
         await tester.pumpAndSettle();
 
-        final doc = AdminMockRepository.instance.doctors.firstWhere(
-          (d) => d.uid == 'doc_mock_003',
-        );
-        expect(doc.verifiedByAdmin, isTrue);
+        expect(doctorMockStore['doc_mock_003']?['verifiedByAdmin'], isTrue);
       },
     );
   });

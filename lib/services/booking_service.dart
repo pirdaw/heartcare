@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'doctor_service.dart';
 import 'reminder_notification_service.dart';
 
 /// Model untuk menyimpan data booking jadwal konsultasi dokter
@@ -332,46 +333,64 @@ class BookingService extends ChangeNotifier {
     return maxStart < minEnd;
   }
 
-  /// Inisialisasi data dari lokal cache dan sediakan seed demo awal
+  static const Set<String> _legacyDummyBookingIds = {
+    'booking_pending_1',
+    'seed_booked_morning',
+    'booking_completed_1',
+  };
+
+  /// Inisialisasi data dari lokal cache & sinkronisasi Firestore
   Future<void> init() async {
     if (_initialized) return;
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // 1. Muat data booking
+      // 1. Muat data booking (saring booking dummy lama dengan doctorId kosong)
       final String? rawBookings = prefs.getString(_prefKeyBookings);
       if (rawBookings != null && rawBookings.isNotEmpty) {
         final List decoded = jsonDecode(rawBookings) as List;
         _bookings.clear();
+        bool removedDummy = false;
         for (final item in decoded) {
-          if (item is Map<String, dynamic>) {
-            _bookings.add(DoctorBooking.fromMap(item));
-          } else if (item is Map) {
-            _bookings.add(
-              DoctorBooking.fromMap(Map<String, dynamic>.from(item)),
-            );
+          final map = item is Map<String, dynamic>
+              ? item
+              : (item is Map ? Map<String, dynamic>.from(item) : null);
+          if (map == null) continue;
+          final booking = DoctorBooking.fromMap(map);
+          if (_legacyDummyBookingIds.contains(booking.id) ||
+              !DoctorService.isValidDoctorId(booking.doctorId)) {
+            removedDummy = true;
+            continue;
           }
+          _bookings.add(booking);
         }
-      } else {
-        _seedDefaultBookings();
-        await _persistBookings();
+        if (removedDummy) {
+          await _persistBookings();
+        }
       }
 
-      // 2. Muat data jadwal praktik dokter
+      // 2. Muat data jadwal praktik dokter (saring jadwal dummy lama)
       final String? rawSchedules = prefs.getString(_prefKeySchedules);
       if (rawSchedules != null && rawSchedules.isNotEmpty) {
         final List decoded = jsonDecode(rawSchedules) as List;
         _schedules.clear();
+        bool removedDummySched = false;
         for (final item in decoded) {
-          if (item is Map<String, dynamic>) {
-            _schedules.add(DoctorPracticeSchedule.fromMap(item));
-          } else if (item is Map) {
-            _schedules.add(DoctorPracticeSchedule.fromMap(Map<String, dynamic>.from(item)));
+          final map = item is Map<String, dynamic>
+              ? item
+              : (item is Map ? Map<String, dynamic>.from(item) : null);
+          if (map == null) continue;
+          final sched = DoctorPracticeSchedule.fromMap(map);
+          if (sched.id.startsWith('sched_default_') ||
+              !DoctorService.isValidDoctorId(sched.doctorId)) {
+            removedDummySched = true;
+            continue;
           }
+          _schedules.add(sched);
         }
-      } else {
-        _seedDefaultSchedules();
-        await _persistSchedules();
+        if (removedDummySched) {
+          await _persistSchedules();
+        }
       }
 
       // 3. Sinkronkan ke/dari Firestore di background jika online
@@ -379,115 +398,10 @@ class BookingService extends ChangeNotifier {
       _listenToFirestoreSchedules();
     } catch (e) {
       debugPrint('[BookingService] Inisialisasi: $e');
-      if (_bookings.isEmpty) _seedDefaultBookings();
-      if (_schedules.isEmpty) _seedDefaultSchedules();
     } finally {
       _initialized = true;
       notifyListeners();
     }
-  }
-
-  /// Seed data jadwal praktik dokter default (September 2026: Sen 1 s/d Min 7)
-  void _seedDefaultSchedules() {
-    _schedules.clear();
-    final defaultDays = [
-      {'dateKey': '2026-09-01', 'full': 'Sen, 1 September 2026', 'day': 'Sen', 'num': '1', 'start': 480, 'end': 720, 'dur': 30, 'active': true},
-      {'dateKey': '2026-09-02', 'full': 'Sel, 2 September 2026', 'day': 'Sel', 'num': '2', 'start': 480, 'end': 720, 'dur': 30, 'active': true},
-      {'dateKey': '2026-09-03', 'full': 'Rab, 3 September 2026', 'day': 'Rab', 'num': '3', 'start': 480, 'end': 720, 'dur': 30, 'active': true},
-      {'dateKey': '2026-09-04', 'full': 'Kam, 4 September 2026', 'day': 'Kam', 'num': '4', 'start': 480, 'end': 720, 'dur': 30, 'active': true},
-      {'dateKey': '2026-09-05', 'full': 'Jum, 5 September 2026', 'day': 'Jum', 'num': '5', 'start': 480, 'end': 690, 'dur': 30, 'active': true},
-      {'dateKey': '2026-09-06', 'full': 'Sab, 6 September 2026', 'day': 'Sab', 'num': '6', 'start': 540, 'end': 720, 'dur': 30, 'active': true},
-      {'dateKey': '2026-09-07', 'full': 'Min, 7 September 2026', 'day': 'Min', 'num': '7', 'start': 480, 'end': 720, 'dur': 30, 'active': false},
-    ];
-
-    for (final d in defaultDays) {
-      _schedules.add(
-        DoctorPracticeSchedule(
-          id: 'sched_default_${d['dateKey']}',
-          doctorId: '', // Berlaku umum sebagai template awal
-          doctorName: 'dr. Asya Catherine',
-          dateKey: d['dateKey'] as String,
-          dateDisplay: d['full'] as String,
-          dayName: d['day'] as String,
-          dayNumber: d['num'] as String,
-          startMinutes: d['start'] as int,
-          endMinutes: d['end'] as int,
-          durationMinutes: d['dur'] as int,
-          hasBreak: false,
-          isActive: d['active'] as bool,
-        ),
-      );
-    }
-  }
-
-  /// Seed data booking default untuk demo interaktif
-  void _seedDefaultBookings() {
-    _bookings.clear();
-    _bookings.addAll([
-      // 1. Permintaan booking yang MENUNGGU KONFIRMASI DOKTER
-      DoctorBooking(
-        id: 'booking_pending_1',
-        doctorId: '',
-        doctorName: 'dr. Asya Catherine',
-        doctorSpecialty: 'Spesialis Jantung & Kardiovaskular',
-        doctorPhoto: 'assets/images/dokter_asya.jpg',
-        dateKey: '2026-09-02',
-        dateDisplay: 'Sel, 2 September 2026',
-        startMinutes: 480, // 08:00
-        endMinutes: 510,   // 08:30
-        durationMinutes: 30,
-        timeSlot: '08.00–08.30',
-        status: 'Menunggu Konfirmasi',
-        patientId: 'patient_budi_01',
-        patientName: 'Budi Santoso',
-        patientPhoto: '',
-        patientPhone: '081234567890',
-        notes: 'Keluhan dada kiri sering berdebar saat olahraga pagi.',
-        createdAt: DateTime.now().subtract(const Duration(hours: 1)),
-      ),
-      // 2. Slot yang SUDAH DITERIMA (Booking Aktif)
-      DoctorBooking(
-        id: 'seed_booked_morning',
-        doctorId: '',
-        doctorName: 'dr. Asya Catherine',
-        doctorSpecialty: 'Spesialis Jantung',
-        doctorPhoto: 'assets/images/dokter_asya.jpg',
-        dateKey: '2026-09-02',
-        dateDisplay: 'Sel, 2 September 2026',
-        startMinutes: 540, // 09:00
-        endMinutes: 570,   // 09:30
-        durationMinutes: 30,
-        timeSlot: '09.00–09.30',
-        status: 'Diterima',
-        patientId: 'patient_siti_02',
-        patientName: 'Siti Rahmawati',
-        patientPhoto: '',
-        patientPhone: '082198765432',
-        notes: 'Konsultasi lanjutan hasil tensi darah tinggi.',
-        createdAt: DateTime.now().subtract(const Duration(days: 1)),
-      ),
-      // 3. Konsultasi yang SUDAH SELESAI
-      DoctorBooking(
-        id: 'booking_completed_1',
-        doctorId: '',
-        doctorName: 'dr. Asya Catherine',
-        doctorSpecialty: 'Spesialis Jantung',
-        doctorPhoto: 'assets/images/dokter_asya.jpg',
-        dateKey: '2026-09-01',
-        dateDisplay: 'Sen, 1 September 2026',
-        startMinutes: 600, // 10:00
-        endMinutes: 630,   // 10:30
-        durationMinutes: 30,
-        timeSlot: '10.00–10.30',
-        status: 'Selesai',
-        patientId: 'patient_ahmad_03',
-        patientName: 'Ahmad Fauzi',
-        patientPhoto: '',
-        patientPhone: '085678901234',
-        notes: 'Konsultasi pencegahan aritmia pasca skrining.',
-        createdAt: DateTime.now().subtract(const Duration(days: 2)),
-      ),
-    ]);
   }
 
   Future<void> _persistBookings() async {
@@ -588,10 +502,11 @@ class BookingService extends ChangeNotifier {
       if (!isBlocking) continue;
 
       // Filter kesesuaian dokter
-      if (doctorId != null &&
-          doctorId.isNotEmpty &&
-          booking.doctorId.isNotEmpty &&
-          booking.doctorId != doctorId) {
+      if (doctorId != null && doctorId.trim().isNotEmpty) {
+        if (booking.doctorId.trim() != doctorId.trim()) {
+          continue;
+        }
+      } else if (booking.doctorId.trim().isNotEmpty) {
         continue;
       }
 
@@ -632,10 +547,11 @@ class BookingService extends ChangeNotifier {
 
       if (!isBlocking) continue;
 
-      if (doctorId != null &&
-          doctorId.isNotEmpty &&
-          booking.doctorId.isNotEmpty &&
-          booking.doctorId != doctorId) {
+      if (doctorId != null && doctorId.trim().isNotEmpty) {
+        if (booking.doctorId.trim() != doctorId.trim()) {
+          continue;
+        }
+      } else if (booking.doctorId.trim().isNotEmpty) {
         continue;
       }
 
@@ -659,19 +575,20 @@ class BookingService extends ChangeNotifier {
     final cleanDocName = (doctorName ?? '').trim().toLowerCase();
 
     final result = _bookings.where((b) {
-      // Cocokkan UID
-      if (cleanDocId.isNotEmpty && b.doctorId.isNotEmpty) {
-        if (b.doctorId.toLowerCase() == cleanDocId) return true;
+      final bDocId = b.doctorId.trim().toLowerCase();
+      // Cocokkan UID / Document ID dokter yang sebenarnya
+      if (cleanDocId.isNotEmpty && bDocId.isNotEmpty) {
+        return bDocId == cleanDocId;
       }
-      // Cocokkan Nama Dokter
-      if (cleanDocName.isNotEmpty && b.doctorName.isNotEmpty) {
-        final bName = b.doctorName.toLowerCase();
+      // Hanya cocokkan berdasarkan nama jika booking lama tidak memiliki doctorId
+      if (bDocId.isEmpty &&
+          cleanDocName.isNotEmpty &&
+          b.doctorName.trim().isNotEmpty) {
+        final bName = b.doctorName.trim().toLowerCase();
         if (bName.contains(cleanDocName) || cleanDocName.contains(bName)) {
           return true;
         }
       }
-      // Booking umum template / demo jika doctorId kosong
-      if (b.doctorId.isEmpty) return true;
 
       return false;
     }).toList();
@@ -735,9 +652,17 @@ class BookingService extends ChangeNotifier {
     String? notes,
     String status = 'Menunggu Konfirmasi',
   }) async {
+    final cleanDoctorId = doctorId.trim();
+    if (!DoctorService.isValidDoctorId(cleanDoctorId)) {
+      debugPrint(
+        '[BookingService] Booking ditolak: doctorId tidak valid atau dummy ($doctorId).',
+      );
+      return false;
+    }
+
     // Validasi tabrakan jadwal
     if (isSlotBooked(
-      doctorId: doctorId,
+      doctorId: cleanDoctorId,
       dateKey: dateKey,
       startMinutes: startMinutes,
       endMinutes: endMinutes,
@@ -747,7 +672,7 @@ class BookingService extends ChangeNotifier {
 
     final booking = DoctorBooking(
       id: 'booking_${DateTime.now().millisecondsSinceEpoch}',
-      doctorId: doctorId,
+      doctorId: cleanDoctorId,
       doctorName: doctorName,
       doctorSpecialty: doctorSpecialty,
       doctorPhoto: doctorPhoto,
@@ -801,17 +726,19 @@ class BookingService extends ChangeNotifier {
     final cleanDocName = (doctorName ?? '').trim().toLowerCase();
 
     final result = _schedules.where((s) {
-      if (cleanDocId.isNotEmpty && s.doctorId.isNotEmpty) {
-        if (s.doctorId.toLowerCase() == cleanDocId) return true;
+      final sDocId = s.doctorId.trim().toLowerCase();
+      if (cleanDocId.isNotEmpty && sDocId.isNotEmpty) {
+        return sDocId == cleanDocId;
       }
-      if (cleanDocName.isNotEmpty && s.doctorName.isNotEmpty) {
+      if (cleanDocId.isEmpty &&
+          sDocId.isEmpty &&
+          cleanDocName.isNotEmpty &&
+          s.doctorName.trim().isNotEmpty) {
         final sName = s.doctorName.toLowerCase();
         if (sName.contains(cleanDocName) || cleanDocName.contains(sName)) {
           return true;
         }
       }
-      // Template default jika belum dispesifikasikan
-      if (s.doctorId.isEmpty) return true;
 
       return false;
     }).toList();

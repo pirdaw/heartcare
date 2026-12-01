@@ -13,6 +13,7 @@ import 'package:heartcare/services/theme_service.dart';
 
 import '../services/profile_service.dart';
 import '../services/user_profile_service.dart';
+import '../services/profile_service.dart';
 import '../services/chat_service.dart';
 import '../services/doctor_service.dart';
 import '../services/notification_service.dart';
@@ -54,8 +55,8 @@ class KonsultasiDokterPage extends StatefulWidget {
 
   const KonsultasiDokterPage({
     super.key,
-    this.doctorName = 'dr. Nurlitta Dwi',
-    this.doctorPhoto = 'assets/images/dokter_nurlitta.jpg',
+    this.doctorName = 'Dokter Spesialis Jantung',
+    this.doctorPhoto = '',
     this.doctorSpecialty = 'Spesialis Jantung',
     this.doctorId,
     this.chatId,
@@ -146,10 +147,7 @@ ChatNotificationService.instance.markAsRead(
       }
     } else if (widget.patientId != null && widget.patientId!.isNotEmpty) {
       if (_patientPhoto == null || _patientPhoto!.isEmpty) {
-        ProfileService.fetchPatientPhotoFromFirestore(
-          widget.patientId!,
-          chatId: widget.chatId,
-        );
+        ProfileService.fetchPatientPhotoFromFirestore(widget.patientId!);
       }
     }
     _listenDoctorOnlineStatus();
@@ -278,16 +276,11 @@ ChatNotificationService.instance.markAsRead(
 
   void _listenDoctorOnlineStatus() {
     if (widget.isDoctorView) return;
-    User? activeUser;
-    try {
-      activeUser = FirebaseAuth.instance.currentUser;
-    } catch (_) {}
-    if (activeUser == null) return;
 
     final docId = widget.doctorId;
     if (docId != null && docId.isNotEmpty) {
       _doctorStatusSub = FirebaseFirestore.instance
-          .collection('doctors')
+          .collection('users')
           .doc(docId)
           .snapshots()
           .listen((snap) {
@@ -2187,34 +2180,30 @@ ChatNotificationService.instance.markAsRead(
 
                         // FOTO DOKTER
                         // FOTO / AVATAR HEADER
-                        widget.isDoctorView
-                            ? Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(0xFF0F2B3E)
-                                      : const Color(0xFFE0F2FE),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: isDark
-                                        ? const Color(0xFF334155)
-                                        : const Color(0xFFBAE6FD),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: ProfileService.buildPatientImage(
-                                  _resolvedPatientPhoto ??
-                                      _patientPhoto ??
-                                      widget.patientPhoto,
-                                  patientId: widget.patientId,
-                                  width: 44,
-                                  height: 44,
-                                  isDark: isDark,
-                                ),
-                              )
-                            : _doctorImage(width: 44, height: 44),
+                    widget.isDoctorView
+    ? Container(
+        width: 44,
+        height: 44,
+        foregroundDecoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFF334155)
+                : const Color(0xFFBAE6FD),
+            width: 1.5,
+          ),
+        ),
+        child: ProfileService.buildPatientAvatar(
+          photo: _resolvedPatientPhoto ??
+              _patientPhoto ??
+              widget.patientPhoto,
+          patientId: widget.patientId,
+          width: 44,
+          height: 44,
+          isDark: isDark,
+        ),
+      )
+    : _doctorImage(width: 44, height: 44),
 
                         const SizedBox(width: 10),
 
@@ -2323,10 +2312,7 @@ ChatNotificationService.instance.markAsRead(
                         AnimatedBuilder(
                           animation: ChatNotificationService.instance,
                           builder: (context, _) {
-                            User? authUser;
-                            try {
-                              authUser = FirebaseAuth.instance.currentUser;
-                            } catch (_) {}
+                            final authUser = FirebaseAuth.instance.currentUser;
                             final isDoctor = widget.isDoctorView;
                             final String? docId =
                                 widget.doctorId ??
@@ -2893,33 +2879,29 @@ ChatNotificationService.instance.markAsRead(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         widget.isDoctorView
-            ? Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF0F2B3E)
-                      : const Color(0xFFE0F2FE),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF334155)
-                        : const Color(0xFFBAE6FD),
-                    width: 1,
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: ProfileService.buildPatientImage(
-                  _resolvedPatientPhoto ??
-                      _patientPhoto ??
-                      widget.patientPhoto,
-                  patientId: widget.patientId,
-                  width: 32,
-                  height: 32,
-                  isDark: isDark,
-                ),
-              )
-            : _doctorImage(width: 32, height: 32),
+    ? Container(
+        width: 32,
+        height: 32,
+        foregroundDecoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFF334155)
+                : const Color(0xFFBAE6FD),
+            width: 1,
+          ),
+        ),
+        child: ProfileService.buildPatientAvatar(
+          photo: _resolvedPatientPhoto ??
+              _patientPhoto ??
+              widget.patientPhoto,
+          patientId: widget.patientId,
+          width: 32,
+          height: 32,
+          isDark: isDark,
+        ),
+      )
+    : _doctorImage(width: 32, height: 32),
         const SizedBox(width: 8),
         Flexible(
           child: Container(

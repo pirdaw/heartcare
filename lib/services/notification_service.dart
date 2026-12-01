@@ -523,7 +523,7 @@ class NotificationService extends ChangeNotifier {
             isDoctorView: false,
             doctorId: doctorId,
             doctorName: doctorName,
-            doctorPhoto: doctorPhoto ?? 'assets/images/dokter_nurlitta.jpg',
+            doctorPhoto: doctorPhoto ?? '',
             doctorSpecialty: doctorSpecialty ?? 'Spesialis Jantung',
           ),
         );
@@ -565,7 +565,7 @@ class NotificationService extends ChangeNotifier {
             patientName: patientName,
             patientPhoto: patientPhoto,
             doctorName: doctorName ?? 'dr. Dokter HeartCare',
-            doctorPhoto: doctorPhoto ?? 'assets/images/dokter_nurlitta.jpg',
+            doctorPhoto: doctorPhoto ?? '',
             doctorSpecialty: doctorSpecialty ?? 'Spesialis Jantung',
           ),
         );
@@ -601,7 +601,7 @@ class NotificationService extends ChangeNotifier {
           builder: (ctx) => KonsultasiDokterPage(
             chatId: chatId,
             doctorName: doctorName,
-            doctorPhoto: doctorPhoto ?? 'assets/images/dokter_nurlitta.jpg',
+            doctorPhoto: doctorPhoto ?? '',
             doctorSpecialty: doctorSpecialty ?? 'Spesialis Jantung',
           ),
         );

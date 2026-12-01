@@ -1,9 +1,9 @@
-import 'dart:io';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/booking_service.dart';
+import 'package:heartcare/services/doctor_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/profile_service.dart';
 import 'package:heartcare/services/reminder_notification_service.dart';
@@ -29,13 +29,14 @@ class KonfirmasiJadwalPage extends StatefulWidget {
   final int? startMinutes;
   final int? endMinutes;
   final String? dateKey;
+  final FirebaseFirestore? firestore;
 
   const KonfirmasiJadwalPage({
     super.key,
     this.doctorId,
-    this.doctorName = 'dr. Nurlitta Dwi',
+    this.doctorName = 'Dokter Spesialis Jantung',
     this.doctorSpecialty = 'Spesialis Jantung',
-    this.doctorPhoto = 'assets/images/dokter_nurlitta.jpg',
+    this.doctorPhoto = '',
     this.isOnline = true,
     this.selectedDate = 'Sel, 2 September 2026',
     this.selectedTime = '08.00–08.30',
@@ -47,6 +48,7 @@ class KonfirmasiJadwalPage extends StatefulWidget {
     this.startMinutes,
     this.endMinutes,
     this.dateKey,
+    this.firestore,
   });
 
   static const Color brandPrimary = Color(0xFF0284C7);
@@ -67,15 +69,49 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
   String? get patientId => widget.patientId;
 
   bool _isBookingRecorded = false;
+  late final Map<String, dynamic>? _fallbackDoctorData;
+  late final Stream<Map<String, dynamic>?> _doctorStream;
 
   @override
   void initState() {
     super.initState();
+    final cleanId = (widget.doctorId ?? '').trim();
+    if (DoctorService.isValidDoctorId(cleanId)) {
+      _fallbackDoctorData = DoctorService.normalizeDoctorData(
+        id: cleanId,
+        data: {
+          'id': cleanId,
+          'uid': cleanId,
+          'nama': widget.doctorName,
+          'spesialis': widget.doctorSpecialty,
+          'foto': widget.doctorPhoto,
+          'isOnline': widget.isOnline,
+          'role': 'doctor',
+          'isActive': true,
+        },
+      );
+    } else {
+      _fallbackDoctorData = null;
+    }
+
+    _doctorStream = DoctorService.instance.watchDoctorById(
+      widget.doctorId,
+      firestore: widget.firestore,
+      fallbackData: _fallbackDoctorData,
+    );
+
     _recordBooking();
   }
 
   void _recordBooking() {
     if (_isBookingRecorded) return;
+    final cleanDoctorId = (widget.doctorId ?? '').trim();
+    if (!DoctorService.isValidDoctorId(cleanDoctorId)) {
+      debugPrint(
+        '[KonfirmasiJadwalPage] Melewati pencatatan booking: doctorId kosong atau dummy (${widget.doctorId}).',
+      );
+      return;
+    }
 
     // Hitung startMinutes dan endMinutes jika belum disertakan
     int sStart = widget.startMinutes ?? 480;
@@ -101,7 +137,11 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
 
     final dKey = widget.dateKey ?? widget.selectedDate;
 
-    final currentUser = FirebaseAuth.instance.currentUser;
+    User? currentUser;
+    try {
+      currentUser = FirebaseAuth.instance.currentUser;
+    } catch (_) {}
+
     final userProfile = UserProfileService.instance.currentProfile;
     final patientName = userProfile.nama.trim().isNotEmpty
         ? userProfile.nama.trim()
@@ -114,7 +154,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
     final patientPhone = userProfile.telepon.trim();
 
     BookingService.instance.bookSlot(
-      doctorId: widget.doctorId ?? '',
+      doctorId: cleanDoctorId,
       doctorName: widget.doctorName,
       doctorSpecialty: widget.doctorSpecialty,
       doctorPhoto: widget.doctorPhoto,
@@ -124,7 +164,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
       endMinutes: sEnd,
       durationMinutes: widget.durationMinutes,
       timeSlot: widget.selectedTime,
-      patientId: currentUser?.uid,
+      patientId: currentUser?.uid ?? widget.patientId,
       patientName: patientName,
       patientPhoto: patientPhoto,
       patientPhone: patientPhone,
@@ -136,7 +176,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
       doctorName: widget.doctorName,
       doctorSpecialty: widget.doctorSpecialty,
       doctorPhoto: widget.doctorPhoto,
-      doctorId: widget.doctorId,
+      doctorId: cleanDoctorId,
       timeSlot: widget.selectedTime,
       dateDisplay: widget.selectedDate,
       timingLabel: 'Pengingat Jadwal Terdaftar',
@@ -146,42 +186,24 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
     _isBookingRecorded = true;
   }
 
-  Widget _buildDoctorAvatarImage(String photo) {
-    if (photo.startsWith('http://') || photo.startsWith('https://')) {
-      return Image.network(
-        photo,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Icon(
-          Icons.person,
-          color: KonfirmasiJadwalPage.brandPrimary,
-          size: 30,
+  void _showInvalidDoctorSnackBar() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Identitas dokter tidak valid. Silakan pilih dokter dari daftar.',
         ),
-      );
-    }
-    if (photo.startsWith('/') ||
-        photo.contains(':\\') ||
-        photo.contains(':/')) {
-      final file = File(photo);
-      if (file.existsSync()) {
-        return Image.file(
-          file,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const Icon(
-            Icons.person,
-            color: KonfirmasiJadwalPage.brandPrimary,
-            size: 30,
-          ),
-        );
-      }
-    }
-    return Image.asset(
-      photo,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => const Icon(
-        Icons.person,
-        color: KonfirmasiJadwalPage.brandPrimary,
-        size: 30,
+        backgroundColor: Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
       ),
+    );
+  }
+
+  Widget _buildDoctorAvatarImage(String photo, {bool isDark = false}) {
+    return DoctorService.buildDoctorImage(
+      photo,
+      width: 54,
+      height: 54,
+      isDark: isDark,
     );
   }
 
@@ -215,7 +237,24 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
             ? widget.selectedTime.split('-').first.trim()
             : widget.selectedTime;
 
-        return Scaffold(
+        return StreamBuilder<Map<String, dynamic>?>(
+          stream: _doctorStream,
+          initialData: _fallbackDoctorData,
+          builder: (context, docSnap) {
+            final liveDoc = docSnap.data;
+            final String resolvedDoctorId = liveDoc != null
+                ? DoctorService.resolveCanonicalDoctorId(liveDoc)
+                : (widget.doctorId ?? '').trim();
+            final String resolvedDoctorName =
+                (liveDoc?['nama'] as String?) ?? widget.doctorName;
+            final String resolvedDoctorSpecialty =
+                (liveDoc?['spesialis'] as String?) ?? widget.doctorSpecialty;
+            final String resolvedDoctorPhoto =
+                (liveDoc?['foto'] as String?) ?? widget.doctorPhoto;
+            final bool resolvedDoctorOnline =
+                liveDoc?['isOnline'] as bool? ?? widget.isOnline;
+
+            return Scaffold(
           backgroundColor: isDark
               ? const Color(0xFF0F172A)
               : const Color(0xFFF8FAFC),
@@ -351,7 +390,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: widget.isOnline
+                                  color: resolvedDoctorOnline
                                       ? const Color(0xFF10B981)
                                       : const Color(0xFF0284C7)
                                             .withValues(alpha: 0.35),
@@ -360,7 +399,8 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                               ),
                               child: ClipOval(
                                 child: _buildDoctorAvatarImage(
-                                  widget.doctorPhoto,
+                                  resolvedDoctorPhoto,
+                                  isDark: isDark,
                                 ),
                               ),
                             ),
@@ -370,7 +410,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    widget.doctorName,
+                                    resolvedDoctorName,
                                     style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.bold,
@@ -381,7 +421,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    widget.doctorSpecialty,
+                                    resolvedDoctorSpecialty,
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -398,7 +438,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: widget.isOnline
+                                      color: resolvedDoctorOnline
                                           ? (isDark
                                                 ? const Color(0xFF065F46)
                                                       .withValues(alpha: 0.4)
@@ -415,7 +455,7 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                           width: 6,
                                           height: 6,
                                           decoration: BoxDecoration(
-                                            color: widget.isOnline
+                                            color: resolvedDoctorOnline
                                                 ? const Color(0xFF10B981)
                                                 : const Color(0xFF94A3B8),
                                             shape: BoxShape.circle,
@@ -423,13 +463,13 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
-                                          widget.isOnline
+                                          resolvedDoctorOnline
                                               ? "Dokter Aktif"
                                               : "Dokter Offline",
                                           style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.w600,
-                                            color: widget.isOnline
+                                            color: resolvedDoctorOnline
                                                 ? (isDark
                                                       ? const Color(0xFF6EE7B7)
                                                       : const Color(0xFF15803D))
@@ -537,10 +577,12 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                         ),
                         child: ElevatedButton(
                           onPressed: () async {
-                            final resolvedDoctorId =
-                                (doctorId != null && doctorId!.isNotEmpty)
-                                ? doctorId!
-                                : doctorName;
+                            if (!DoctorService.isValidDoctorId(
+                              resolvedDoctorId,
+                            )) {
+                              _showInvalidDoctorSnackBar();
+                              return;
+                            }
                             final chatId = ChatService.instance.computeChatId(
                               patientId: resolvedPatientId,
                               doctorId: resolvedDoctorId,
@@ -553,9 +595,9 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                   callerRole: 'patient',
                                   receiverRole: 'doctor',
                                   doctorId: resolvedDoctorId,
-                                  doctorName: doctorName,
-                                  doctorPhoto: doctorPhoto,
-                                  doctorSpecialty: doctorSpecialty,
+                                  doctorName: resolvedDoctorName,
+                                  doctorPhoto: resolvedDoctorPhoto,
+                                  doctorSpecialty: resolvedDoctorSpecialty,
                                   patientId: resolvedPatientId,
                                   patientName: resolvedPatientName,
                                   patientPhoto: resolvedPatientPhoto,
@@ -569,9 +611,9 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                     callId: callId,
                                     isCaller: true,
                                     doctorId: resolvedDoctorId,
-                                    doctorName: doctorName,
-                                    doctorPhoto: doctorPhoto,
-                                    doctorSpecialty: doctorSpecialty,
+                                    doctorName: resolvedDoctorName,
+                                    doctorPhoto: resolvedDoctorPhoto,
+                                    doctorSpecialty: resolvedDoctorSpecialty,
                                     patientName: resolvedPatientName,
                                     patientPhoto: resolvedPatientPhoto,
                                     patientId: resolvedPatientId,
@@ -614,14 +656,20 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                       height: 48,
                       child: OutlinedButton(
                         onPressed: () {
+                          if (!DoctorService.isValidDoctorId(
+                            resolvedDoctorId,
+                          )) {
+                            _showInvalidDoctorSnackBar();
+                            return;
+                          }
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => KonsultasiDokterPage(
-                                doctorId: widget.doctorId,
-                                doctorName: widget.doctorName,
-                                doctorPhoto: widget.doctorPhoto,
-                                doctorSpecialty: widget.doctorSpecialty,
+                                doctorId: resolvedDoctorId,
+                                doctorName: resolvedDoctorName,
+                                doctorPhoto: resolvedDoctorPhoto,
+                                doctorSpecialty: resolvedDoctorSpecialty,
                                 patientName: resolvedPatientName,
                                 patientPhoto: resolvedPatientPhoto,
                                 patientId: resolvedPatientId,
@@ -685,14 +733,20 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                         ),
                         child: ElevatedButton(
                           onPressed: () {
+                            if (!DoctorService.isValidDoctorId(
+                              resolvedDoctorId,
+                            )) {
+                              _showInvalidDoctorSnackBar();
+                              return;
+                            }
                             Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (context) => KonsultasiDokterPage(
-                                  doctorId: doctorId,
-                                  doctorName: doctorName,
-                                  doctorPhoto: doctorPhoto,
-                                  doctorSpecialty: doctorSpecialty,
+                                  doctorId: resolvedDoctorId,
+                                  doctorName: resolvedDoctorName,
+                                  doctorPhoto: resolvedDoctorPhoto,
+                                  doctorSpecialty: resolvedDoctorSpecialty,
                                   patientName: resolvedPatientName,
                                   patientPhoto: resolvedPatientPhoto,
                                   patientId: resolvedPatientId,
@@ -733,10 +787,12 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                       height: 48,
                       child: OutlinedButton(
                         onPressed: () async {
-                          final resolvedDoctorId =
-                              (doctorId != null && doctorId!.isNotEmpty)
-                              ? doctorId!
-                              : doctorName;
+                          if (!DoctorService.isValidDoctorId(
+                            resolvedDoctorId,
+                          )) {
+                            _showInvalidDoctorSnackBar();
+                            return;
+                          }
                           final chatId = ChatService.instance.computeChatId(
                             patientId: resolvedPatientId,
                             doctorId: resolvedDoctorId,
@@ -749,9 +805,9 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                 callerRole: 'patient',
                                 receiverRole: 'doctor',
                                 doctorId: resolvedDoctorId,
-                                doctorName: doctorName,
-                                doctorPhoto: doctorPhoto,
-                                doctorSpecialty: doctorSpecialty,
+                                doctorName: resolvedDoctorName,
+                                doctorPhoto: resolvedDoctorPhoto,
+                                doctorSpecialty: resolvedDoctorSpecialty,
                                 patientId: resolvedPatientId,
                                 patientName: resolvedPatientName,
                                 patientPhoto: resolvedPatientPhoto,
@@ -765,9 +821,9 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                                   callId: callId,
                                   isCaller: true,
                                   doctorId: resolvedDoctorId,
-                                  doctorName: doctorName,
-                                  doctorPhoto: doctorPhoto,
-                                  doctorSpecialty: doctorSpecialty,
+                                  doctorName: resolvedDoctorName,
+                                  doctorPhoto: resolvedDoctorPhoto,
+                                  doctorSpecialty: resolvedDoctorSpecialty,
                                   patientName: resolvedPatientName,
                                   patientPhoto: resolvedPatientPhoto,
                                   patientId: resolvedPatientId,
@@ -878,6 +934,8 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
               ),
             ),
           ),
+        );
+          },
         );
       },
     );

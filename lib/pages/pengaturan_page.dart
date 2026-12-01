@@ -118,11 +118,11 @@ class _PengaturanPageState extends State<PengaturanPage> {
                   Navigator.pop(context);
                   NotificationService.instance.showDoctorChatNotification(
                     context: this.context,
-                    doctorName: "dr. Nurlitta Dwi, Sp.JP",
+                    doctorName: "Dokter Spesialis Jantung",
                     message:
                         "Halo, obat kardio diminum teratur pagi ini dan kurangi garam ya.",
                     doctorSpecialty: "Spesialis Jantung & Pembuluh Darah",
-                    doctorPhoto: "assets/images/dokter_nurlitta.jpg",
+                    doctorPhoto: "",
                   );
                 },
                 isDark: isDark,
@@ -158,9 +158,9 @@ class _PengaturanPageState extends State<PengaturanPage> {
                   NotificationService.instance
                       .showConsultationReminderNotification(
                     context: this.context,
-                    doctorName: "dr. Nurlitta Dwi, Sp.JP",
+                    doctorName: "Dokter Spesialis Jantung",
                     scheduledTime: "Jumat, 18 September 2026 pukul 10:00 WIB",
-                    doctorPhoto: "assets/images/dokter_nurlitta.jpg",
+                    doctorPhoto: "",
                     doctorSpecialty: "Spesialis Jantung",
                   );
                 },

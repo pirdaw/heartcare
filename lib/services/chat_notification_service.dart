@@ -67,8 +67,8 @@ class ChatMessageItem {
   factory ChatMessageItem.fromJson(Map<String, dynamic> json) {
     return ChatMessageItem(
       id: json['id'] ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      doctorName: json['doctorName'] ?? 'dr. Nurlitta Dwi',
-      doctorPhoto: json['doctorPhoto'] ?? 'assets/images/dokter_nurlitta.jpg',
+      doctorName: json['doctorName'] ?? 'Dokter Spesialis Jantung',
+      doctorPhoto: json['doctorPhoto'] ?? '',
       doctorSpecialty: json['doctorSpecialty'] ?? 'Spesialis Jantung',
       patientName: json['patientName'] ?? 'Pasien',
       senderRole: json['senderRole'] == 'doctor'
@@ -152,8 +152,8 @@ class ChatNotificationItem {
       patientId: json['patientId'],
       doctorId: json['doctorId'],
       conversationDoctorName:
-          json['conversationDoctorName'] ?? 'dr. Nurlitta Dwi',
-      doctorPhoto: json['doctorPhoto'] ?? 'assets/images/dokter_nurlitta.jpg',
+          json['conversationDoctorName'] ?? 'Dokter Spesialis Jantung',
+      doctorPhoto: json['doctorPhoto'] ?? '',
       doctorSpecialty: json['doctorSpecialty'] ?? 'Spesialis Jantung',
       patientName: json['patientName'] ?? 'Pasien',
       senderRole: json['senderRole'] == 'doctor'
@@ -343,19 +343,23 @@ class ChatNotificationService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Muat percakapan tersimpan
+      // Muat percakapan tersimpan (saring percakapan seed dummy lama)
       final convJson = prefs.getString(_prefConversationsKey);
       if (convJson != null && convJson.isNotEmpty) {
         final Map<String, dynamic> decoded = jsonDecode(convJson);
         _conversations.clear();
         decoded.forEach((key, listRaw) {
           if (listRaw is List) {
-            _conversations[key] = listRaw
+            final filtered = listRaw
                 .map(
                   (item) =>
                       ChatMessageItem.fromJson(Map<String, dynamic>.from(item)),
                 )
+                .where((m) => !m.id.startsWith('init_dr. '))
                 .toList();
+            if (filtered.isNotEmpty) {
+              _conversations[key] = filtered;
+            }
           }
         });
       }
@@ -377,11 +381,6 @@ class ChatNotificationService extends ChangeNotifier {
       _cleanMockDemoNotifications();
     } catch (e) {
       debugPrint('[ChatNotificationService] Error initializing: $e');
-    }
-
-    // Jika percakapan masih kosong, inisialisasi default struktur percakapan
-    if (_conversations.isEmpty) {
-      _seedDefaultConversations();
     }
 
     // Aktifkan sinkronisasi real-time Firestore terikat auth & peran portal
@@ -655,10 +654,7 @@ class ChatNotificationService extends ChangeNotifier {
 
   /// Dapatkan daftar pesan untuk dokter tertentu
   List<ChatMessageItem> getMessages(String doctorName) {
-    if (!_conversations.containsKey(doctorName)) {
-      _initConversationForDoctor(doctorName);
-    }
-    return List.unmodifiable(_conversations[doctorName] ?? []);
+    return List.unmodifiable(_conversations[doctorName] ?? const []);
   }
 
   /// Dapatkan seluruh riwayat notifikasi (diurutkan dari yang terbaru)
@@ -1205,9 +1201,6 @@ class ChatNotificationService extends ChangeNotifier {
     currentActiveIsDoctorView = false;
     currentActivePatientId = null;
     currentAppRole = null;
-    if (seed) {
-      _seedDefaultConversations();
-    }
     await _saveToPrefs();
     notifyListeners();
   }
@@ -1396,89 +1389,11 @@ class ChatNotificationService extends ChangeNotifier {
   }
 
   String _getDefaultDoctorPhoto(String doctorName) {
-    final lower = doctorName.toLowerCase();
-    if (lower.contains('asya') || lower.contains('catherine')) {
-      return 'assets/images/dokter_asya.jpg';
-    } else if (lower.contains('valent') || lower.contains('kavalera')) {
-      return 'assets/images/dokter_kavalera_valent.png';
-    } else if (lower.contains('andi')) {
-      return 'assets/images/dokter_andi.jpg';
-    } else if (lower.contains('sinta')) {
-      return 'assets/images/dokter_sinta.jpg';
-    } else if (lower.contains('rina')) {
-      return 'assets/images/dokter_rina.jpg';
-    }
-    return 'assets/images/dokter_nurlitta.jpg';
+    return '';
   }
 
   String _getDefaultDoctorSpecialty(String doctorName) {
-    final lower = doctorName.toLowerCase();
-    if (lower.contains('valent') || lower.contains('kavalera')) {
-      return 'Spesialis Jantung & Pembuluh Darah';
-    } else if (lower.contains('asya') || lower.contains('catherine')) {
-      return 'Spesialis Jantung';
-    } else if (lower.contains('sinta')) {
-      return 'Spesialis Jantung & Kardiovaskular';
-    } else if (lower.contains('rina')) {
-      return 'Spesialis Jantung & Prevensi Kardio';
-    }
-    return 'Spesialis Jantung & Konsultan Aritmia';
-  }
-
-  void _initConversationForDoctor(String doctorName) {
-    final patientName = getPatientName();
-    final photo = _getDefaultDoctorPhoto(doctorName);
-    final specialty = _getDefaultDoctorSpecialty(doctorName);
-
-    _conversations[doctorName] = [
-      ChatMessageItem(
-        id: 'init_${doctorName}_1',
-        doctorName: doctorName,
-        doctorPhoto: photo,
-        doctorSpecialty: specialty,
-        patientName: patientName,
-        senderRole: ChatSenderRole.doctor,
-        senderName: doctorName,
-        message:
-            "Halo $patientName, Selamat datang di layanan konsultasi online HeartCare. Ada yang bisa saya bantu terkait kesehatan jantung Anda?",
-        time: "14.00",
-        timestamp: DateTime.now().subtract(const Duration(minutes: 30)),
-        isRead: true,
-      ),
-      ChatMessageItem(
-        id: 'init_${doctorName}_2',
-        doctorName: doctorName,
-        doctorPhoto: photo,
-        doctorSpecialty: specialty,
-        patientName: patientName,
-        senderRole: ChatSenderRole.patient,
-        senderName: patientName,
-        message: "Dok, saya tadi melakukan skrining mandiri di aplikasi, hasilnya terindikasi risiko tinggi. Apa langkah awal yang harus saya lakukan?",
-        time: "14.02",
-        timestamp: DateTime.now().subtract(const Duration(minutes: 28)),
-        isRead: true,
-      ),
-      ChatMessageItem(
-        id: 'init_${doctorName}_3',
-        doctorName: doctorName,
-        doctorPhoto: photo,
-        doctorSpecialty: specialty,
-        patientName: patientName,
-        senderRole: ChatSenderRole.doctor,
-        senderName: doctorName,
-        message: "Baik, jangan panik ya. Saya siap membantu evaluasi klinis. Apakah Anda merasakan keluhan fisik seperti nyeri dada menjalar, jantung berdebar, atau sesak nafas saat beraktivitas?",
-        time: "14.03",
-        timestamp: DateTime.now().subtract(const Duration(minutes: 27)),
-        isRead: true,
-      ),
-    ];
-  }
-
-  void _seedDefaultConversations() {
-    _initConversationForDoctor('dr. Nurlitta Dwi');
-    _initConversationForDoctor('dr. Andi Pratama');
-    _initConversationForDoctor('dr. Sinta Maharani');
-    _initConversationForDoctor('dr. Rina Amelia');
+    return 'Spesialis Jantung & Pembuluh Darah';
   }
 
   Future<void> _saveToPrefs() async {

@@ -116,7 +116,8 @@ class SystemNotificationService {
         return;
       }
 
-      final doctorName = data['doctorName'] as String? ?? 'dr. Nurlitta Dwi';
+      final doctorName =
+          data['doctorName'] as String? ?? 'Dokter Spesialis Jantung';
       final patientName = data['patientName'] as String? ?? 'Pasien';
       final patientId = data['patientId'] as String?;
       final doctorId = data['doctorId'] as String?;

@@ -6,6 +6,7 @@ import 'package:heartcare/pages/detail_riwayat_konsultasi_page.dart';
 import 'package:heartcare/pages/screening_intro_page.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/language_service.dart';
+import 'package:heartcare/services/doctor_service.dart';
 import 'package:heartcare/widgets/heartcare_bottom_nav_bar.dart';
 
 class RiwayatPage extends StatefulWidget {
@@ -501,22 +502,10 @@ class _RiwayatPageState extends State<RiwayatPage> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(12),
-                            child: Image.asset(
-                              item.doctorImage ??
-                                  'assets/images/dokter_nurlitta.jpg',
+                            child: DoctorService.buildDoctorImage(
+                              item.doctorImage,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  Container(
-                                color: isDark
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFFE2E8F0),
-                                child: Icon(
-                                  Icons.person,
-                                  color: isDark
-                                      ? const Color(0xFF64748B)
-                                      : const Color(0xFF94A3B8),
-                                ),
-                              ),
+                              isDark: isDark,
                             ),
                           ),
                         ),
@@ -531,7 +520,8 @@ class _RiwayatPageState extends State<RiwayatPage> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      item.doctorName ?? 'dr. Nurlitta Dwi',
+                                      item.doctorName ??
+                                          'Dokter Spesialis Jantung',
                                       style: TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.bold,

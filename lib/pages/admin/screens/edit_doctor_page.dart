@@ -1,15 +1,21 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../data/admin_mock_repository.dart';
+import '../../../services/doctor_service.dart';
 import '../models/admin_models.dart';
 import '../widgets/admin_page_background.dart';
 
 /// Layar 5: Edit Doctor (`EditDoctorPage`)
-/// Formulir pembaruan data profil dan status kredensial dokter spesialis.
+/// Formulir pembaruan data profil dan status kredensial dokter spesialis di Firestore.
 class EditDoctorPage extends StatefulWidget {
   final AdminDoctorModel doctor;
+  final FirebaseFirestore? firestore;
 
-  const EditDoctorPage({super.key, required this.doctor});
+  const EditDoctorPage({
+    super.key,
+    required this.doctor,
+    this.firestore,
+  });
 
   @override
   State<EditDoctorPage> createState() => _EditDoctorPageState();
@@ -69,38 +75,55 @@ class _EditDoctorPageState extends State<EditDoctorPage> {
     super.dispose();
   }
 
-  void _saveChanges() {
-    if (!_formKey.currentState!.validate()) {
+  bool _isSaving = false;
+
+  Future<void> _saveChanges() async {
+    if (_isSaving || !_formKey.currentState!.validate()) {
       return;
     }
 
-    // TODO: Integrate trusted backend in Stage 3
-    final updated = widget.doctor.copyWith(
-      nama: _namaController.text.trim(),
-      email: _emailController.text.trim(),
-      sip: _sipController.text.trim(),
-      sipExpiry: _sipExpiryController.text.trim(),
-      spesialis: _selectedSpesialis,
-      lokasi: _lokasiController.text.trim(),
-      telepon: _teleponController.text.trim(),
-      tentang: _tentangController.text.trim(),
-      isActive: _isActive,
-      verifiedByAdmin: _verifiedByAdmin,
-      updatedAt: DateTime.now(),
-    );
+    setState(() => _isSaving = true);
+    try {
+      final updated = widget.doctor.copyWith(
+        nama: _namaController.text.trim(),
+        email: _emailController.text.trim(),
+        sip: _sipController.text.trim(),
+        sipExpiry: _sipExpiryController.text.trim(),
+        spesialis: _selectedSpesialis,
+        lokasi: _lokasiController.text.trim(),
+        telepon: _teleponController.text.trim(),
+        tentang: _tentangController.text.trim(),
+        isActive: _isActive,
+        verifiedByAdmin: _verifiedByAdmin,
+        updatedAt: DateTime.now(),
+      );
 
-    AdminMockRepository.instance.updateDoctor(updated);
+      await DoctorService.instance.updateDoctorFromAdmin(
+        updated,
+        firestore: widget.firestore,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '[Mock Action] Data ${updated.nama} berhasil diperbarui.',
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Data ${updated.nama} berhasil diperbarui ke Firestore.',
+          ),
+          backgroundColor: const Color(0xFF10B981),
         ),
-        backgroundColor: const Color(0xFF10B981),
-      ),
-    );
+      );
 
-    Navigator.pop(context);
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memperbarui dokter: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
   }
 
   @override

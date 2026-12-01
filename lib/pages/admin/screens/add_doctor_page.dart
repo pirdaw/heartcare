@@ -1,20 +1,16 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../data/admin_mock_repository.dart';
+import '../../../services/doctor_service.dart';
 import '../models/admin_models.dart';
 import '../widgets/admin_page_background.dart';
 
 /// Layar 3: Add Doctor (`AddDoctorPage`)
-/// Formulir pendaftaran akun dokter spesialis baru oleh Administrator.
-///
-/// PERINGATAN ARSITEKTUR TAHAP 2C:
-/// - Fitur ini HANYA beroperasi secara lokal / mock data in-memory.
-/// - TIDAK MEMBUAT akun di Firebase Authentication.
-/// - TIDAK MENULIS data ke Firestore produksi.
-/// - Di masa depan, pendaftaran dokter resmi WAJIB menggunakan trusted backend Firebase Admin SDK,
-///   BUKAN AuthService.signUpDoctor() di sisi klien (agar sesi login admin tidak tertimpa).
+/// Formulir pendaftaran akun dokter spesialis baru oleh Administrator ke Firestore.
 class AddDoctorPage extends StatefulWidget {
-  const AddDoctorPage({super.key});
+  final FirebaseFirestore? firestore;
+
+  const AddDoctorPage({super.key, this.firestore});
 
   @override
   State<AddDoctorPage> createState() => _AddDoctorPageState();
@@ -58,41 +54,58 @@ class _AddDoctorPageState extends State<AddDoctorPage> {
     super.dispose();
   }
 
-  void _saveDoctor() {
-    if (!_formKey.currentState!.validate()) {
+  bool _isSaving = false;
+
+  Future<void> _saveDoctor() async {
+    if (_isSaving || !_formKey.currentState!.validate()) {
       return;
     }
 
-    // TODO: Integrate trusted backend in Stage 3 (Firebase Cloud Functions / Admin SDK)
-    final newDoctor = AdminDoctorModel(
-      uid: 'doc_mock_${DateTime.now().millisecondsSinceEpoch}',
-      nama: _namaController.text.trim(),
-      email: _emailController.text.trim(),
-      sip: _sipController.text.trim(),
-      sipExpiry: _sipExpiryController.text.trim(),
-      spesialis: _selectedSpesialis,
-      lokasi: _lokasiController.text.trim(),
-      telepon: _teleponController.text.trim(),
-      tentang: _tentangController.text.trim(),
-      isActive: _isActive,
-      verifiedByAdmin: _verifiedByAdmin,
-      isOnline: false,
-      createdAt: DateTime.now(),
-      updatedAt: DateTime.now(),
-    );
+    setState(() => _isSaving = true);
+    try {
+      final newDoctor = AdminDoctorModel(
+        uid: '',
+        nama: _namaController.text.trim(),
+        email: _emailController.text.trim(),
+        sip: _sipController.text.trim(),
+        sipExpiry: _sipExpiryController.text.trim(),
+        spesialis: _selectedSpesialis,
+        lokasi: _lokasiController.text.trim(),
+        telepon: _teleponController.text.trim(),
+        tentang: _tentangController.text.trim(),
+        isActive: _isActive,
+        verifiedByAdmin: _verifiedByAdmin,
+        isOnline: false,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
 
-    AdminMockRepository.instance.addDoctor(newDoctor);
+      final saved = await DoctorService.instance.createDoctorFromAdmin(
+        newDoctor,
+        firestore: widget.firestore,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '[Mock Action] Dokter ${newDoctor.nama} berhasil ditambahkan secara lokal.',
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Dokter ${saved.nama} berhasil ditambahkan ke Firestore.',
+          ),
+          backgroundColor: const Color(0xFF10B981),
         ),
-        backgroundColor: const Color(0xFF10B981),
-      ),
-    );
+      );
 
-    Navigator.pop(context);
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menambahkan dokter: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
   }
 
   @override

@@ -1,10 +1,10 @@
-import 'dart:io';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:heartcare/services/theme_service.dart';
 import 'package:heartcare/services/language_service.dart';
 import 'package:heartcare/services/booking_service.dart';
+import 'package:heartcare/services/doctor_service.dart';
 
 import '../services/user_profile_service.dart';
 import '../services/profile_service.dart';
@@ -17,14 +17,16 @@ class PilihJadwalPage extends StatefulWidget {
   final String doctorSpecialty;
   final String doctorPhoto;
   final bool isOnline;
+  final FirebaseFirestore? firestore;
 
   const PilihJadwalPage({
     super.key,
     this.doctorId,
-    this.doctorName = 'dr. Nurlitta Dwi',
+    this.doctorName = 'Dokter Spesialis Jantung',
     this.doctorSpecialty = 'Spesialis Jantung',
-    this.doctorPhoto = 'assets/images/dokter_nurlitta.jpg',
+    this.doctorPhoto = '',
     this.isOnline = true,
+    this.firestore,
   });
 
   @override
@@ -45,6 +47,15 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
 
   // Slot waktu terpilih
   TimeSlotItem? selectedSlot;
+
+  // Data dokter tersinkronisasi dari Firestore
+  late final Map<String, dynamic>? _fallbackDoctorData;
+  late final Stream<Map<String, dynamic>?> _doctorStream;
+  String _activeDoctorId = '';
+  String _activeDoctorName = '';
+  String _activeDoctorSpecialty = '';
+  String _activeDoctorPhoto = '';
+  bool _activeDoctorOnline = true;
 
   // Daftar tanggal yang tersedia untuk konsultasi
   final List<Map<String, dynamic>> dates = [
@@ -98,6 +109,37 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
   @override
   void initState() {
     super.initState();
+    final cleanId = (widget.doctorId ?? '').trim();
+    _activeDoctorId = cleanId;
+    _activeDoctorName = widget.doctorName;
+    _activeDoctorSpecialty = widget.doctorSpecialty;
+    _activeDoctorPhoto = widget.doctorPhoto;
+    _activeDoctorOnline = widget.isOnline;
+
+    if (DoctorService.isValidDoctorId(cleanId)) {
+      _fallbackDoctorData = DoctorService.normalizeDoctorData(
+        id: cleanId,
+        data: {
+          'id': cleanId,
+          'uid': cleanId,
+          'nama': widget.doctorName,
+          'spesialis': widget.doctorSpecialty,
+          'foto': widget.doctorPhoto,
+          'isOnline': widget.isOnline,
+          'role': 'doctor',
+          'isActive': true,
+        },
+      );
+    } else {
+      _fallbackDoctorData = null;
+    }
+
+    _doctorStream = DoctorService.instance.watchDoctorById(
+      widget.doctorId,
+      firestore: widget.firestore,
+      fallbackData: _fallbackDoctorData,
+    );
+
     BookingService.instance.addListener(_onBookingServiceChanged);
     BookingService.instance.init().then((_) {
       if (mounted) setState(() {});
@@ -132,7 +174,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
       // Reset slot jika slot sebelumnya tidak lagi tersedia di tanggal baru
       if (selectedSlot != null &&
           BookingService.instance.isSlotBooked(
-            doctorId: widget.doctorId,
+            doctorId: _activeDoctorId,
             dateKey: selectedDateKey,
             startMinutes: selectedSlot!.startMinutes,
             endMinutes: selectedSlot!.endMinutes,
@@ -152,24 +194,50 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
           builder: (context, themeMode, _) {
             final isDark = themeMode == ThemeMode.dark;
 
-            // Generate slot dinamis berdasarkan durasi & tanggal yang dipilih
-            final allSlots = BookingService.instance.generateSlots(
-              durationMinutes: selectedDuration,
-              doctorId: widget.doctorId,
-              dateKey: selectedDateKey,
-            );
+            return StreamBuilder<Map<String, dynamic>?>(
+              stream: _doctorStream,
+              initialData: _fallbackDoctorData,
+              builder: (context, docSnap) {
+                final liveDoc = docSnap.data;
+                if (liveDoc != null) {
+                  _activeDoctorId = DoctorService.resolveCanonicalDoctorId(
+                    liveDoc,
+                  );
+                  _activeDoctorName =
+                      (liveDoc['nama'] as String?) ?? widget.doctorName;
+                  _activeDoctorSpecialty =
+                      (liveDoc['spesialis'] as String?) ??
+                      widget.doctorSpecialty;
+                  _activeDoctorPhoto =
+                      (liveDoc['foto'] as String?) ?? widget.doctorPhoto;
+                  _activeDoctorOnline =
+                      liveDoc['isOnline'] as bool? ?? widget.isOnline;
+                } else {
+                  _activeDoctorId = (widget.doctorId ?? '').trim();
+                  _activeDoctorName = widget.doctorName;
+                  _activeDoctorSpecialty = widget.doctorSpecialty;
+                  _activeDoctorPhoto = widget.doctorPhoto;
+                  _activeDoctorOnline = widget.isOnline;
+                }
 
-            final morningSlots = allSlots
-                .where((s) => s.period == 'Pagi')
-                .toList();
-            final afternoonSlots = allSlots
-                .where((s) => s.period == 'Siang')
-                .toList();
-            final eveningSlots = allSlots
-                .where((s) => s.period == 'Sore')
-                .toList();
+                // Generate slot dinamis berdasarkan durasi & tanggal yang dipilih
+                final allSlots = BookingService.instance.generateSlots(
+                  durationMinutes: selectedDuration,
+                  doctorId: _activeDoctorId,
+                  dateKey: selectedDateKey,
+                );
 
-            return Scaffold(
+                final morningSlots = allSlots
+                    .where((s) => s.period == 'Pagi')
+                    .toList();
+                final afternoonSlots = allSlots
+                    .where((s) => s.period == 'Siang')
+                    .toList();
+                final eveningSlots = allSlots
+                    .where((s) => s.period == 'Sore')
+                    .toList();
+
+                return Scaffold(
               backgroundColor: isDark
                   ? const Color(0xFF0F172A)
                   : const Color(0xFFF8FAFC),
@@ -523,6 +591,8 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                 isSubpage: true,
               ),
             );
+              },
+            );
           },
         );
       },
@@ -558,7 +628,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: widget.isOnline
+                color: _activeDoctorOnline
                     ? const Color(0xFF10B981)
                     : (isDark
                           ? const Color(0xFF475569)
@@ -566,7 +636,14 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                 width: 2,
               ),
             ),
-            child: ClipOval(child: _buildDoctorAvatarImage(widget.doctorPhoto)),
+            child: ClipOval(
+              child: DoctorService.buildDoctorImage(
+                _activeDoctorPhoto,
+                width: 54,
+                height: 54,
+                isDark: isDark,
+              ),
+            ),
           ),
           const SizedBox(width: 14),
           // Nama & Spesialisasi
@@ -575,7 +652,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.doctorName,
+                  _activeDoctorName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -586,7 +663,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  widget.doctorSpecialty,
+                  _activeDoctorSpecialty,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -605,7 +682,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: widget.isOnline
+                    color: _activeDoctorOnline
                         ? (isDark
                               ? const Color(0xFF065F46).withValues(alpha: 0.5)
                               : const Color(0xFFDCFCE7))
@@ -614,7 +691,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                               : const Color(0xFFF1F5F9)),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: widget.isOnline
+                      color: _activeDoctorOnline
                           ? const Color(0xFF86EFAC)
                           : (isDark
                                 ? const Color(0xFF475569)
@@ -629,7 +706,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                         width: 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: widget.isOnline
+                          color: _activeDoctorOnline
                               ? const Color(0xFF10B981)
                               : const Color(0xFF94A3B8),
                           shape: BoxShape.circle,
@@ -637,11 +714,11 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        widget.isOnline ? "Status: Aktif" : "Status: Offline",
+                        _activeDoctorOnline ? "Status: Aktif" : "Status: Offline",
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
-                          color: widget.isOnline
+                          color: _activeDoctorOnline
                               ? (isDark
                                     ? const Color(0xFF6EE7B7)
                                     : const Color(0xFF15803D))
@@ -658,36 +735,6 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildDoctorAvatarImage(String photo) {
-    if (photo.startsWith('http://') || photo.startsWith('https://')) {
-      return Image.network(
-        photo,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) =>
-            const Icon(Icons.person, color: Color(0xFF0284C7), size: 30),
-      );
-    }
-    if (photo.startsWith('/') ||
-        photo.contains(':\\') ||
-        photo.contains(':/')) {
-      final file = File(photo);
-      if (file.existsSync()) {
-        return Image.file(
-          file,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) =>
-              const Icon(Icons.person, color: Color(0xFF0284C7), size: 30),
-        );
-      }
-    }
-    return Image.asset(
-      photo,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) =>
-          const Icon(Icons.person, color: Color(0xFF0284C7), size: 30),
     );
   }
 
@@ -1347,6 +1394,18 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
 
   void _onConfirmSchedule() {
     if (selectedSlot == null || selectedSlot!.isBooked) return;
+    if (!DoctorService.isValidDoctorId(_activeDoctorId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Identitas dokter tidak valid untuk booking. Silakan pilih dokter terlebih dahulu.',
+          ),
+          backgroundColor: Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     final formattedDate = selectedDateFull;
     UserProfileData? profile;
@@ -1369,11 +1428,11 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
       context,
       MaterialPageRoute(
         builder: (context) => KonfirmasiJadwalPage(
-          doctorId: widget.doctorId,
-          doctorName: widget.doctorName,
-          doctorSpecialty: widget.doctorSpecialty,
-          doctorPhoto: widget.doctorPhoto,
-          isOnline: widget.isOnline,
+          doctorId: _activeDoctorId,
+          doctorName: _activeDoctorName,
+          doctorSpecialty: _activeDoctorSpecialty,
+          doctorPhoto: _activeDoctorPhoto,
+          isOnline: _activeDoctorOnline,
           selectedDate: formattedDate,
           selectedTime: selectedSlot!.label,
           consultationType: selectedConsultationType,
@@ -1384,6 +1443,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
           startMinutes: selectedSlot!.startMinutes,
           endMinutes: selectedSlot!.endMinutes,
           dateKey: selectedDateKey,
+          firestore: widget.firestore,
         ),
       ),
     ).then((_) {

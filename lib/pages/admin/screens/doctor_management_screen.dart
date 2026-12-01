@@ -1,6 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../data/admin_mock_repository.dart';
+import '../../../services/doctor_service.dart';
 import '../models/admin_models.dart';
 import '../widgets/doctor_card_item.dart';
 import '../widgets/search_and_filter_bar.dart';
@@ -10,10 +11,12 @@ import 'doctor_detail_page.dart';
 import 'edit_doctor_page.dart';
 
 /// Layar 2: Doctor Management (`DoctorManagementScreen`)
-/// Menampilkan direktori dokter spesialis, filter status, pencarian,
-/// dan aksi aktivasi/deaktivasi akun serta verifikasi SIP.
+/// Menampilkan direktori dokter spesialis secara real-time dari Firestore,
+/// filter status, pencarian, serta aktivasi/deaktivasi akun dokter.
 class DoctorManagementScreen extends StatefulWidget {
-  const DoctorManagementScreen({super.key});
+  final FirebaseFirestore? firestore;
+
+  const DoctorManagementScreen({super.key, this.firestore});
 
   @override
   State<DoctorManagementScreen> createState() => _DoctorManagementScreenState();
@@ -22,6 +25,7 @@ class DoctorManagementScreen extends StatefulWidget {
 class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedFilter = 'Semua';
+  late final Stream<List<AdminDoctorModel>> _doctorsStream;
 
   static const List<String> _filters = [
     'Semua',
@@ -29,6 +33,14 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
     'Menunggu SIP',
     'Nonaktif',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _doctorsStream = DoctorService.instance.watchAllDoctorsForAdmin(
+      firestore: widget.firestore,
+    );
+  }
 
   @override
   void dispose() {
@@ -87,29 +99,48 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
       return;
     }
 
-    // TODO: Integrate trusted backend in Stage 3
-    AdminMockRepository.instance.toggleDoctorActive(doctor.uid);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          willDeactivate
-              ? '[Mock Action] Akun ${doctor.nama} telah dinonaktifkan.'
-              : '[Mock Action] Akun ${doctor.nama} berhasil diaktifkan.',
+    try {
+      await DoctorService.instance.setDoctorActiveFromAdmin(
+        doctor.uid,
+        !doctor.isActive,
+        doctorSnapshot: doctor,
+        firestore: widget.firestore,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            willDeactivate
+                ? 'Akun ${doctor.nama} telah dinonaktifkan.'
+                : 'Akun ${doctor.nama} berhasil diaktifkan.',
+          ),
+          backgroundColor: willDeactivate
+              ? const Color(0xFFEF4444)
+              : const Color(0xFF10B981),
         ),
-        backgroundColor: willDeactivate
-            ? const Color(0xFFEF4444)
-            : const Color(0xFF10B981),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memperbarui status dokter: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final repo = AdminMockRepository.instance;
+    return StreamBuilder<List<AdminDoctorModel>>(
+      stream: _doctorsStream,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
-    return ValueListenableBuilder<List<AdminDoctorModel>>(
-      valueListenable: repo.doctorsNotifier,
-      builder: (context, doctors, _) {
+        final doctors = snapshot.data ?? const <AdminDoctorModel>[];
         final filteredDoctors = _applyFilters(doctors);
 
         final filterCounts = {
@@ -164,7 +195,8 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const AddDoctorPage(),
+                            builder: (_) =>
+                                AddDoctorPage(firestore: widget.firestore),
                           ),
                         );
                       },
@@ -220,8 +252,10 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) =>
-                                        DoctorDetailPage(doctorId: doc.uid),
+                                    builder: (_) => DoctorDetailPage(
+                                      doctorId: doc.uid,
+                                      firestore: widget.firestore,
+                                    ),
                                   ),
                                 );
                               },
@@ -229,7 +263,10 @@ class _DoctorManagementScreenState extends State<DoctorManagementScreen> {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => EditDoctorPage(doctor: doc),
+                                    builder: (_) => EditDoctorPage(
+                                      doctor: doc,
+                                      firestore: widget.firestore,
+                                    ),
                                   ),
                                 );
                               },

@@ -1,6 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../data/admin_mock_repository.dart';
+import '../../../services/doctor_service.dart';
 import '../models/admin_models.dart';
 import '../widgets/admin_page_background.dart';
 import '../widgets/status_badge_chip.dart';
@@ -9,11 +10,16 @@ import 'edit_doctor_page.dart';
 
 /// Layar 4: Doctor Detail (`DoctorDetailPage`)
 /// Menampilkan informasi profil lengkap, kredensial legalitas SIP,
-/// riwayat verifikasi, serta kontrol aktivasi akun dokter.
+/// serta kontrol aktivasi & verifikasi dokter secara real-time di Firestore.
 class DoctorDetailPage extends StatelessWidget {
   final String doctorId;
+  final FirebaseFirestore? firestore;
 
-  const DoctorDetailPage({super.key, required this.doctorId});
+  const DoctorDetailPage({
+    super.key,
+    required this.doctorId,
+    this.firestore,
+  });
 
   Future<void> _handleToggleStatus(
     BuildContext context,
@@ -41,20 +47,35 @@ class DoctorDetailPage extends StatelessWidget {
       return;
     }
 
-    // TODO: Integrate trusted backend in Stage 3
-    AdminMockRepository.instance.toggleDoctorActive(doctor.uid);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          willDeactivate
-              ? '[Mock Action] Akun dokter telah dinonaktifkan.'
-              : '[Mock Action] Akun dokter berhasil diaktifkan.',
+    try {
+      await DoctorService.instance.setDoctorActiveFromAdmin(
+        doctor.uid,
+        !doctor.isActive,
+        doctorSnapshot: doctor,
+        firestore: firestore,
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            willDeactivate
+                ? 'Akun dokter telah dinonaktifkan.'
+                : 'Akun dokter berhasil diaktifkan.',
+          ),
+          backgroundColor: willDeactivate
+              ? const Color(0xFFEF4444)
+              : const Color(0xFF10B981),
         ),
-        backgroundColor: willDeactivate
-            ? const Color(0xFFEF4444)
-            : const Color(0xFF10B981),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memperbarui status dokter: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
   }
 
   Future<void> _handleToggleVerification(
@@ -81,34 +102,63 @@ class DoctorDetailPage extends StatelessWidget {
       return;
     }
 
-    // TODO: Integrate trusted backend in Stage 3
-    AdminMockRepository.instance.toggleDoctorVerified(doctor.uid);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          willVerify
-              ? '[Mock Action] SIP ${doctor.nama} berhasil diverifikasi.'
-              : '[Mock Action] Verifikasi SIP dicabut.',
+    try {
+      await DoctorService.instance.setDoctorVerifiedFromAdmin(
+        doctor.uid,
+        willVerify,
+        doctorSnapshot: doctor,
+        firestore: firestore,
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            willVerify
+                ? 'SIP ${doctor.nama} berhasil diverifikasi.'
+                : 'Verifikasi SIP dicabut.',
+          ),
+          backgroundColor: willVerify
+              ? const Color(0xFF0284C7)
+              : const Color(0xFFF59E0B),
         ),
-        backgroundColor: willVerify
-            ? const Color(0xFF0284C7)
-            : const Color(0xFFF59E0B),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memperbarui verifikasi SIP: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<AdminDoctorModel>>(
-      valueListenable: AdminMockRepository.instance.doctorsNotifier,
-      builder: (context, doctors, _) {
-        AdminDoctorModel? doctor;
-        for (final d in doctors) {
-          if (d.uid == doctorId) {
-            doctor = d;
-            break;
-          }
+    return StreamBuilder<AdminDoctorModel?>(
+      stream: DoctorService.instance.watchAdminDoctorById(
+        doctorId,
+        firestore: firestore,
+      ),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return Scaffold(
+            backgroundColor: const Color(0xFFF8FAFC),
+            appBar: AppBar(
+              backgroundColor: AdminPageBackground.topBarBackgroundColor,
+              foregroundColor: const Color(0xFF0F172A),
+              iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
+              elevation: 0,
+              surfaceTintColor: Colors.transparent,
+            ),
+            body: const AdminPageBackground(
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          );
         }
+
+        final doctor = snapshot.data;
 
         if (doctor == null) {
           return Scaffold(
@@ -155,7 +205,10 @@ class DoctorDetailPage extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => EditDoctorPage(doctor: doctor!),
+                      builder: (_) => EditDoctorPage(
+                        doctor: doctor,
+                        firestore: firestore,
+                      ),
                     ),
                   );
                 },

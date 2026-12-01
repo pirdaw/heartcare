@@ -3,6 +3,7 @@ import 'package:heartcare/pages/riwayat_model.dart';
 import 'package:heartcare/pages/konsultasi_dokter_page.dart';
 import 'package:heartcare/pages/dokter_page.dart';
 import 'package:heartcare/services/theme_service.dart';
+import '../services/doctor_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/profile_service.dart';
 
@@ -160,11 +161,10 @@ class DetailRiwayatKonsultasiPage extends StatelessWidget {
                                       builder: (context) =>
                                           KonsultasiDokterPage(
                                         doctorName: item.doctorName ??
-                                            'dr. Nurlitta Dwi',
+                                            'Dokter Spesialis Jantung',
                                         doctorSpecialty: item.doctorSpecialty ??
                                             'Spesialis Jantung',
-                                        doctorPhoto: item.doctorImage ??
-                                            'assets/images/dokter_nurlitta.jpg',
+                                        doctorPhoto: item.doctorImage ?? '',
                                         patientName: userProfile.nama,
                                         patientPhoto: patientPhoto,
                                       ),
@@ -379,20 +379,10 @@ class DetailRiwayatKonsultasiPage extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(14),
-                    child: Image.asset(
-                      item.doctorImage ?? 'assets/images/dokter_nurlitta.jpg',
+                    child: DoctorService.buildDoctorImage(
+                      item.doctorImage,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        color: isDark
-                            ? const Color(0xFF334155)
-                            : const Color(0xFFE2E8F0),
-                        child: Icon(
-                          Icons.person,
-                          color: isDark
-                              ? const Color(0xFF64748B)
-                              : const Color(0xFF94A3B8),
-                        ),
-                      ),
+                      isDark: isDark,
                     ),
                   ),
                 ),
@@ -406,7 +396,7 @@ class DetailRiwayatKonsultasiPage extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              item.doctorName ?? 'dr. Nurlitta Dwi',
+                              item.doctorName ?? 'Dokter Spesialis Jantung',
                               style: TextStyle(
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.bold,

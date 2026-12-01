@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -18,7 +19,7 @@ import 'video_call_page.dart';
 import '../services/call_service.dart';
 import '../widgets/heartcare_bottom_nav_bar.dart';
 
-class DetailDokterPage extends StatelessWidget {
+class DetailDokterPage extends StatefulWidget {
   final String? doctorId;
   final String nama;
   final String spesialis;
@@ -31,25 +32,88 @@ class DetailDokterPage extends StatelessWidget {
   final String telepon;
   final ScreeningData? screeningData;
   final HeartRiskResult? riskResult;
+  final FirebaseFirestore? firestore;
 
   const DetailDokterPage({
     super.key,
     this.doctorId,
     this.nama = 'dr. Dokter HeartCare',
     this.spesialis = 'Spesialis Jantung',
-    this.imagePath = 'assets/images/dokter_nurlitta.jpg',
+    this.imagePath = '',
     this.pengalaman = '12 tahun',
-    this.sip = '2406/SIP/2023',
-    this.lokasi = 'RS Mitra Sehat, Jember',
+    this.sip = '',
+    this.lokasi = 'Klinik Jantung HeartCare',
     this.tentang = 'Berpengalaman dalam memberikan pemeriksaan dan penanganan komprehensif terhadap berbagai kondisi jantung dan kardiovaskular.',
     this.isOnline = true,
     this.telepon = '',
     this.screeningData,
     this.riskResult,
+    this.firestore,
   });
 
   static const Color brandPrimary = Color(0xFF0284C7);
   static const Color onlineGreen = Color(0xFF10B981);
+
+  @override
+  State<DetailDokterPage> createState() => _DetailDokterPageState();
+}
+
+class _DetailDokterPageState extends State<DetailDokterPage> {
+  static const Color brandPrimary = DetailDokterPage.brandPrimary;
+  static const Color onlineGreen = DetailDokterPage.onlineGreen;
+
+  late final Map<String, dynamic>? _fallbackDoctorData;
+  late final Stream<Map<String, dynamic>?> _doctorStream;
+
+  @override
+  void initState() {
+    super.initState();
+    final cleanId = (widget.doctorId ?? '').trim();
+    final hasExplicitName =
+        widget.nama.trim().isNotEmpty &&
+        widget.nama.trim().toLowerCase() != 'dr. dokter heartcare';
+
+    if (DoctorService.isValidDoctorId(cleanId) && hasExplicitName) {
+      _fallbackDoctorData = DoctorService.normalizeDoctorData(
+        id: cleanId,
+        data: {
+          'id': cleanId,
+          'uid': cleanId,
+          'nama': widget.nama,
+          'spesialis': widget.spesialis,
+          'foto': widget.imagePath,
+          'pengalaman': widget.pengalaman,
+          'sip': widget.sip,
+          'lokasi': widget.lokasi,
+          'tentang': widget.tentang,
+          'isOnline': widget.isOnline,
+          'telepon': widget.telepon,
+          'role': 'doctor',
+          'isActive': true,
+        },
+      );
+    } else {
+      _fallbackDoctorData = null;
+    }
+
+    _doctorStream = DoctorService.instance.watchDoctorById(
+      widget.doctorId,
+      firestore: widget.firestore,
+      fallbackData: _fallbackDoctorData,
+    );
+  }
+
+  void _showInvalidDoctorSnackBar() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Identitas dokter tidak valid. Silakan pilih dokter dari daftar.',
+        ),
+        backgroundColor: Color(0xFFEF4444),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +186,61 @@ class DetailDokterPage extends StatelessWidget {
                 ],
               ),
               body: SafeArea(
-                child: Column(
+                child: StreamBuilder<Map<String, dynamic>?>(
+                  stream: _doctorStream,
+                  initialData: _fallbackDoctorData,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting &&
+                        snapshot.data == null &&
+                        DoctorService.isValidDoctorId(widget.doctorId)) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+
+                    final liveDoc = snapshot.data;
+                    if (liveDoc == null &&
+                        DoctorService.isValidDoctorId(widget.doctorId) &&
+                        snapshot.connectionState != ConnectionState.waiting) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            'Data dokter tidak ditemukan atau sedang tidak aktif.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : const Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
+                    final String resolvedDoctorId = liveDoc != null
+                        ? DoctorService.resolveCanonicalDoctorId(liveDoc)
+                        : (widget.doctorId ?? '').trim();
+                    final String nama =
+                        (liveDoc?['nama'] as String?) ?? widget.nama;
+                    final String spesialis =
+                        (liveDoc?['spesialis'] as String?) ?? widget.spesialis;
+                    final String imagePath =
+                        (liveDoc?['foto'] as String?) ?? widget.imagePath;
+                    final String pengalaman =
+                        (liveDoc?['pengalaman'] as String?) ??
+                        widget.pengalaman;
+                    final String sip =
+                        (liveDoc?['sip'] as String?) ?? widget.sip;
+                    final String lokasi =
+                        (liveDoc?['lokasi'] as String?) ?? widget.lokasi;
+                    final String tentang =
+                        (liveDoc?['tentang'] as String?) ?? widget.tentang;
+                    final bool isOnline =
+                        liveDoc?['isOnline'] as bool? ?? widget.isOnline;
+                    final String telepon =
+                        (liveDoc?['telepon'] as String?) ?? widget.telepon;
+
+                    return Column(
                   children: [
                     Expanded(
                       child: SingleChildScrollView(
@@ -543,6 +661,12 @@ class DetailDokterPage extends StatelessWidget {
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: () {
+                                    if (!DoctorService.isValidDoctorId(
+                                      resolvedDoctorId,
+                                    )) {
+                                      _showInvalidDoctorSnackBar();
+                                      return;
+                                    }
                                     final userProfile = UserProfileService
                                         .instance
                                         .currentProfile;
@@ -558,15 +682,16 @@ class DetailDokterPage extends StatelessWidget {
                                       MaterialPageRoute(
                                         builder: (context) =>
                                             KonsultasiDokterPage(
-                                              doctorId: doctorId,
+                                              doctorId: resolvedDoctorId,
                                               doctorName: nama,
                                               doctorSpecialty: spesialis,
                                               doctorPhoto: imagePath,
                                               patientName: userProfile.nama,
                                               patientPhoto: patientPhoto,
                                               initialScreeningData:
-                                                  screeningData,
-                                              initialRiskResult: riskResult,
+                                                  widget.screeningData,
+                                              initialRiskResult:
+                                                  widget.riskResult,
                                             ),
                                       ),
                                     );
@@ -630,6 +755,12 @@ class DetailDokterPage extends StatelessWidget {
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: () async {
+                                    if (!DoctorService.isValidDoctorId(
+                                      resolvedDoctorId,
+                                    )) {
+                                      _showInvalidDoctorSnackBar();
+                                      return;
+                                    }
                                     final userProfile = UserProfileService
                                         .instance
                                         .currentProfile;
@@ -649,11 +780,6 @@ class DetailDokterPage extends StatelessWidget {
                                     final patientId = currentUid.isNotEmpty
                                         ? currentUid
                                         : 'patient_${userProfile.nama.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
-                                    final resolvedDoctorId =
-                                        (doctorId != null &&
-                                            doctorId!.isNotEmpty)
-                                        ? doctorId!
-                                        : nama;
                                     final chatId = ChatService.instance
                                         .computeChatId(
                                           patientId: patientId,
@@ -753,15 +879,22 @@ class DetailDokterPage extends StatelessWidget {
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: () {
+                                    if (!DoctorService.isValidDoctorId(
+                                      resolvedDoctorId,
+                                    )) {
+                                      _showInvalidDoctorSnackBar();
+                                      return;
+                                    }
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) => PilihJadwalPage(
-                                          doctorId: doctorId,
+                                          doctorId: resolvedDoctorId,
                                           doctorName: nama,
                                           doctorSpecialty: spesialis,
                                           doctorPhoto: imagePath,
                                           isOnline: isOnline,
+                                          firestore: widget.firestore,
                                         ),
                                       ),
                                     );
@@ -797,6 +930,8 @@ class DetailDokterPage extends StatelessWidget {
                       ),
                     ),
                   ],
+                );
+                  },
                 ),
               ),
 

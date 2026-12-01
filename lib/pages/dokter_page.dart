@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'detail_dokter_page.dart';
 import 'konsultasi_dokter_page.dart';
-import 'signup_page.dart';
 import 'video_call_page.dart';
 import 'Skrining/screening_model.dart';
 import '../services/theme_service.dart';
@@ -22,11 +21,13 @@ import '../widgets/heartcare_bottom_nav_bar.dart';
 class PilihDokterPage extends StatefulWidget {
   final ScreeningData? initialScreeningData;
   final HeartRiskResult? initialRiskResult;
+  final FirebaseFirestore? firestore;
 
   const PilihDokterPage({
     super.key,
     this.initialScreeningData,
     this.initialRiskResult,
+    this.firestore,
   });
 
   @override
@@ -40,50 +41,20 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   List<Map<String, dynamic>> _cachedDoctors = [];
-  List<Map<String, dynamic>> _doctorsCollectionList = [];
   bool _isActionLoading = false;
   bool _initialLoadTimedOut = false;
   Timer? _loadingTimeoutTimer;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _doctorsColSub;
-  late final Stream<QuerySnapshot<Map<String, dynamic>>> _usersStream;
+  late final Stream<List<Map<String, dynamic>>> _doctorsStream;
 
   @override
   void initState() {
     super.initState();
-    // Stream utama ke koleksi users (disimpan di State agar tidak di-reset saat rebuild)
-    _usersStream = FirebaseFirestore.instance.collection('users').snapshots();
+    _doctorsStream = DoctorService.instance.watchActiveDoctors(
+      firestore: widget.firestore,
+    );
 
-    // Muat cache lokal segera agar halaman langsung tampil tanpa menunggu jaringan
+    // Muat cache lokal segera agar halaman langsung tampil saat offline/loading awal
     _loadCachedDoctors();
-
-    // Pantau juga koleksi doctors sebagai sumber tambahan
-    _doctorsColSub = FirebaseFirestore.instance
-        .collection('doctors')
-        .snapshots()
-        .listen(
-          (snap) {
-            final List<Map<String, dynamic>> list = [];
-            for (final doc in snap.docs) {
-              final data = doc.data();
-              if (DoctorService.isRealDoctorAccount(data, doc.id)) {
-                final normalized = DoctorService.normalizeDoctorData(
-                  id: doc.id,
-                  data: data,
-                );
-                list.add(normalized);
-                DoctorService.instance.cacheDoctor(normalized);
-              }
-            }
-            if (mounted) {
-              setState(() {
-                _doctorsCollectionList = list;
-              });
-            }
-          },
-          onError: (e) {
-            debugPrint('[PilihDokterPage] Doctors collection stream info: $e');
-          },
-        );
 
     // Pastikan indikator loading tidak berputar terus-menerus jika Firestore lambat/offline
     _loadingTimeoutTimer = Timer(const Duration(seconds: 6), () {
@@ -114,42 +85,35 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
       _isActionLoading = true;
     });
     try {
-      final usersSnap = await FirebaseFirestore.instance
+      final db = widget.firestore ?? FirebaseFirestore.instance;
+      final List<Map<String, dynamic>> rawEntries = [];
+
+      final usersSnap = await db
           .collection('users')
           .get(const GetOptions(source: Source.serverAndCache))
           .timeout(const Duration(seconds: 8));
       for (final doc in usersSnap.docs) {
-        final data = doc.data();
-        if (DoctorService.isRealDoctorAccount(data, doc.id)) {
-          final normalized = DoctorService.normalizeDoctorData(
-            id: doc.id,
-            data: data,
-          );
-          await DoctorService.instance.cacheDoctor(normalized);
-        }
+        rawEntries.add(
+          Map<String, dynamic>.from(doc.data())
+            ..['id'] = doc.id
+            ..['uid'] = doc.id,
+        );
       }
 
-      final doctorsSnap = await FirebaseFirestore.instance
+      final doctorsSnap = await db
           .collection('doctors')
           .get(const GetOptions(source: Source.serverAndCache))
           .timeout(const Duration(seconds: 6));
-      final List<Map<String, dynamic>> colList = [];
       for (final doc in doctorsSnap.docs) {
-        final data = doc.data();
-        if (DoctorService.isRealDoctorAccount(data, doc.id)) {
-          final normalized = DoctorService.normalizeDoctorData(
-            id: doc.id,
-            data: data,
-          );
-          colList.add(normalized);
-          await DoctorService.instance.cacheDoctor(normalized);
-        }
+        rawEntries.add(
+          Map<String, dynamic>.from(doc.data())
+            ..['id'] = doc.id
+            ..['uid'] = doc.id,
+        );
       }
-      if (mounted) {
-        setState(() {
-          _doctorsCollectionList = colList;
-        });
-      }
+
+      final deduplicated = DoctorService.deduplicateAndBuildDoctors(rawEntries);
+      await DoctorService.instance.replaceCachedDoctors(deduplicated);
       await _loadCachedDoctors();
     } catch (e) {
       debugPrint('[PilihDokterPage] Refresh doctors error: $e');
@@ -166,7 +130,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
   @override
   void dispose() {
     _loadingTimeoutTimer?.cancel();
-    _doctorsColSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -225,21 +188,17 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
               ),
             ),
           ),
-          body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: _usersStream,
+          body: StreamBuilder<List<Map<String, dynamic>>>(
+            stream: _doctorsStream,
             builder: (context, snapshot) {
               final isWaitingServer =
-                  (snapshot.connectionState == ConnectionState.waiting &&
-                      !snapshot.hasData) ||
-                  (snapshot.hasData &&
-                      snapshot.data!.docs.isEmpty &&
-                      snapshot.data!.metadata.isFromCache);
+                  snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData;
 
               if (isWaitingServer &&
                   !snapshot.hasError &&
                   !_initialLoadTimedOut &&
-                  _cachedDoctors.isEmpty &&
-                  _doctorsCollectionList.isEmpty) {
+                  _cachedDoctors.isEmpty) {
                 return const Center(child: CircularProgressIndicator());
               }
 
@@ -248,45 +207,11 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                     '[PilihDokterPage] Firestore Stream Error: ${snapshot.error}');
               }
 
-              final docs = snapshot.data?.docs ?? [];
-              final List<Map<String, dynamic>> firestoreDoctors = [];
-
-              for (final doc in docs) {
-                final data = doc.data();
-                if (DoctorService.isRealDoctorAccount(data, doc.id)) {
-                  final normalized = DoctorService.normalizeDoctorData(
-                    id: doc.id,
-                    data: data,
-                  );
-                  firestoreDoctors.add(normalized);
-                  // Simpan ke cache lokal agar selalu tersedia offline
-                  DoctorService.instance.cacheDoctor(normalized);
-                }
-              }
-
-              // Gabungkan dokter dari Cache Lokal, koleksi Doctors, dan koleksi Users
-              final Map<String, Map<String, dynamic>> mergedMap = {};
-              for (final d in _cachedDoctors) {
-                final id = (d['id'] ?? d['uid'] ?? '').toString();
-                if (DoctorService.isRealDoctorAccount(d, id)) {
-                  final key =
-                      (d['id'] ?? d['uid'] ?? d['email'] ?? d['nama']).toString();
-                  mergedMap[key] = d;
-                }
-              }
-              for (final d in _doctorsCollectionList) {
-                final key =
-                    (d['id'] ?? d['uid'] ?? d['email'] ?? d['nama']).toString();
-                mergedMap[key] = d;
-              }
-              for (final d in firestoreDoctors) {
-                final key =
-                    (d['id'] ?? d['uid'] ?? d['email'] ?? d['nama']).toString();
-                mergedMap[key] = d;
-              }
-
-              final List<Map<String, dynamic>> allDoctors =
-                  mergedMap.values.toList();
+              final List<Map<String, dynamic>> liveDoctors =
+                  snapshot.data ?? const [];
+              final List<Map<String, dynamic>> allDoctors = snapshot.hasData
+                  ? liveDoctors
+                  : _cachedDoctors;
 
               // Filter pencarian dokter
               final query = _searchQuery.trim().toLowerCase();
@@ -500,6 +425,23 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                   },
                                   itemBuilder: (context, index) {
                                     final dokter = filteredDoctors[index];
+                                    final resolvedDoctorId =
+                                        DoctorService.resolveCanonicalDoctorId(
+                                      dokter,
+                                    );
+
+                                    void showInvalidDoctorWarning() {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Identitas dokter tidak valid. Silakan muat ulang daftar dokter.',
+                                          ),
+                                          backgroundColor: Color(0xFFEF4444),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    }
 
                                     return Material(
                                       color: isDark
@@ -510,13 +452,18 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                         borderRadius:
                                             BorderRadius.circular(18),
                                         onTap: () {
+                                          if (!DoctorService.isValidDoctorId(
+                                            resolvedDoctorId,
+                                          )) {
+                                            showInvalidDoctorWarning();
+                                            return;
+                                          }
                                           Navigator.push(
                                             context,
                                             MaterialPageRoute(
                                               builder: (context) =>
                                                   DetailDokterPage(
-                                                doctorId:
-                                                    dokter['id'] as String?,
+                                                doctorId: resolvedDoctorId,
                                                 nama:
                                                     dokter['nama'] as String,
                                                 spesialis: dokter['spesialis']
@@ -540,6 +487,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                                     .toString(),
                                                 screeningData: widget.initialScreeningData,
                                                 riskResult: widget.initialRiskResult,
+                                                firestore: widget.firestore,
                                               ),
                                             ),
                                           );
@@ -548,6 +496,12 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                           dokter: dokter,
                                           isDark: isDark,
                                           onVideoCall: () async {
+                                            if (!DoctorService.isValidDoctorId(
+                                              resolvedDoctorId,
+                                            )) {
+                                              showInvalidDoctorWarning();
+                                              return;
+                                            }
                                             final userProfile =
                                                 UserProfileService
                                                     .instance
@@ -571,13 +525,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                                 currentUid.isNotEmpty
                                                 ? currentUid
                                                 : 'patient_${userProfile.nama.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
-                                            final doctorId =
-                                                (dokter['id'] as String? ??
-                                                        dokter['uid']
-                                                            as String? ??
-                                                        dokter['nama']
-                                                            as String)
-                                                    .trim();
+                                            final doctorId = resolvedDoctorId;
                                             final chatId = ChatService.instance
                                                 .computeChatId(
                                                   patientId: patientId,
@@ -649,13 +597,18 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                                             }
                                           },
                                           onDirectChat: () {
+                                            if (!DoctorService.isValidDoctorId(
+                                              resolvedDoctorId,
+                                            )) {
+                                              showInvalidDoctorWarning();
+                                              return;
+                                            }
                                             Navigator.push(
                                               context,
                                               MaterialPageRoute(
                                                 builder: (context) =>
                                                     KonsultasiDokterPage(
-                                                  doctorId: dokter['id']
-                                                      as String?,
+                                                  doctorId: resolvedDoctorId,
                                                   doctorName:
                                                       dokter['nama'] as String,
                                                   doctorPhoto:
@@ -1033,8 +986,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
   // STATE JIKA BELUM ADA DOKTER TERDAFTAR DI FIRESTORE
   // =========================================================
   Widget _buildNoDoctorsYetState({bool isDark = false}) {
-    final currentUser = FirebaseAuth.instance.currentUser;
-
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -1057,7 +1008,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Belum Ada Dokter Terdeteksi',
+              'Belum Ada Dokter Tersedia',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 17,
@@ -1067,7 +1018,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Akun dokter yang dibuat akan langsung tampil di sini secara real-time. Jika Anda sudah membuat akun dokter, Anda dapat menyinkronkannya atau membuat dokter uji coba di bawah ini.',
+              'Daftar dokter aktif yang telah diverifikasi Admin akan langsung tampil di sini secara real-time.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12.5,
@@ -1079,7 +1030,7 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
             ),
             const SizedBox(height: 20),
 
-            // Tombol 0: Muat Ulang dari Server
+            // Muat Ulang dari Server
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -1104,86 +1055,6 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
                 ),
               ),
             ),
-
-            const SizedBox(height: 10),
-
-            // Tombol 1: Daftar Akun Dokter Baru
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SignupPage(
-                        initialRole: 'doctor',
-                      ),
-                    ),
-                  ).then((_) => _loadCachedDoctors());
-                },
-                icon: const Icon(Icons.person_add_rounded, size: 18),
-                label: const Text(
-                  'Daftar Akun Dokter Baru',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0284C7),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // Tombol 2: Jadikan Akun Saya Sebagai Dokter (Jika sedang login)
-            if (currentUser != null) ...[
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _isActionLoading
-                      ? null
-                      : () async {
-                          setState(() => _isActionLoading = true);
-                          final ok = await DoctorService.instance.promoteCurrentUserToDoctor();
-                          await _loadCachedDoctors();
-                          if (mounted) {
-                            setState(() => _isActionLoading = false);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(ok
-                                    ? 'Akun Anda (${currentUser.displayName ?? currentUser.email}) berhasil diaktifkan sebagai Dokter!'
-                                    : 'Gagal mengaktifkan akun dokter.'),
-                                backgroundColor: ok
-                                    ? const Color(0xFF10B981)
-                                    : const Color(0xFFEF4444),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          }
-                        },
-                  icon: const Icon(Icons.verified_user_rounded, size: 18),
-                  label: Text(
-                    'Jadikan Akun Saya (${currentUser.email ?? "Aktif"}) Sebagai Dokter',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                    side: BorderSide(
-                      color: isDark ? const Color(0xFF0284C7) : const Color(0xFF38BDF8),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),

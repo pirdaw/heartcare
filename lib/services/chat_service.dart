@@ -184,8 +184,8 @@ class ChatRoom {
       patientName: data['patientName'] ?? 'Pasien HeartCare',
       patientPhoto: data['patientPhoto'] ?? '',
       doctorId: data['doctorId'] ?? '',
-      doctorName: data['doctorName'] ?? 'dr. Spesialis Jantung',
-      doctorPhoto: data['doctorPhoto'] ?? 'assets/images/dokter_nurlitta.jpg',
+      doctorName: data['doctorName'] ?? 'Dokter Spesialis Jantung',
+      doctorPhoto: data['doctorPhoto'] ?? '',
       doctorSpecialty: data['doctorSpecialty'] ?? 'Spesialis Jantung',
       lastMessage: data['lastMessage'] ?? '',
       lastMessageTime: lastTime,
@@ -212,9 +212,8 @@ class ChatRoom {
       patientName: json['patientName'] as String? ?? 'Pasien HeartCare',
       patientPhoto: json['patientPhoto'] as String? ?? '',
       doctorId: json['doctorId'] as String? ?? '',
-      doctorName: json['doctorName'] as String? ?? 'dr. Spesialis Jantung',
-      doctorPhoto:
-          json['doctorPhoto'] as String? ?? 'assets/images/dokter_nurlitta.jpg',
+      doctorName: json['doctorName'] as String? ?? 'Dokter Spesialis Jantung',
+      doctorPhoto: json['doctorPhoto'] as String? ?? '',
       doctorSpecialty:
           json['doctorSpecialty'] as String? ?? 'Spesialis Jantung',
       lastMessage: json['lastMessage'] as String? ?? '',
@@ -1012,9 +1011,8 @@ class ChatService {
 
     // Trigger notifikasi real-time & simpan riwayat notifikasi lokal
     final docName =
-        doctorName ?? existingRoom?.doctorName ?? 'dr. Nurlitta Dwi';
-    final docPhoto =
-        existingRoom?.doctorPhoto ?? 'assets/images/dokter_nurlitta.jpg';
+        doctorName ?? existingRoom?.doctorName ?? 'Dokter Spesialis Jantung';
+    final docPhoto = existingRoom?.doctorPhoto ?? '';
     final docSpec = existingRoom?.doctorSpecialty ?? 'Spesialis Jantung';
     final pName =
         patientName ?? existingRoom?.patientName ?? 'Pasien HeartCare';

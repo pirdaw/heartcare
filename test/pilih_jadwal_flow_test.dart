@@ -20,6 +20,7 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: PilihJadwalPage(
+          doctorId: 'doc_andi_pratama_1',
           doctorName: 'dr. Andi Pratama',
           doctorSpecialty: 'Spesialis Jantung & Pembuluh Darah',
           doctorPhoto: 'assets/images/dokter_andi.jpg',
@@ -142,11 +143,27 @@ void main() {
   });
 
   testWidgets('Pencegahan tabrakan jadwal (slot overlap): slot yang sudah dibooking tidak bisa dipilih', (WidgetTester tester) async {
-    // 09.00–09.30 sudah di-seed default sebagai 'Sudah Dibooking'
+    BookingService.instance.simulateBookingForTesting(
+      DoctorBooking(
+        id: 'booking_overlap_test_1',
+        doctorId: 'doc_booking_test_1',
+        doctorName: 'dr. Andi Pratama',
+        doctorSpecialty: 'Spesialis Jantung',
+        doctorPhoto: '',
+        dateKey: '2026-09-02',
+        dateDisplay: 'Sel, 2 September 2026',
+        startMinutes: 540,
+        endMinutes: 570,
+        durationMinutes: 30,
+        timeSlot: '09.00–09.30',
+        status: 'Diterima',
+      ),
+    );
     await tester.pumpWidget(
       const MaterialApp(
         home: PilihJadwalPage(
-          doctorName: 'dr. Nurlitta Dwi',
+          doctorId: 'doc_booking_test_1',
+          doctorName: 'dr. Andi Pratama',
           doctorSpecialty: 'Spesialis Jantung',
           isOnline: true,
         ),

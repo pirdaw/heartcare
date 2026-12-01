@@ -1,8 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../services/article_service.dart';
 import '../../../services/auth_service.dart';
-import '../data/admin_mock_repository.dart';
+import '../../../services/doctor_service.dart';
 import '../models/admin_models.dart';
 import '../widgets/metric_summary_card.dart';
 import '../widgets/status_badge_chip.dart';
@@ -14,16 +15,17 @@ import 'article_preview_page.dart';
 /// Layar 1: Admin Dashboard / Overview (`AdminOverviewScreen`)
 /// Menampilkan metrik utama operasional, kartu identitas sesi admin,
 /// dan aksi cepat untuk tata kelola dokter dan artikel kesehatan.
-/// Data dokter bersumber dari `AdminMockRepository.doctorsNotifier`,
-/// sedangkan data artikel telah dipisahkan dan menggunakan `ArticleService.instance.getAllArticlesForAdmin()`.
+/// Data dokter dan artikel tersinkronisasi secara real-time dengan Firestore.
 class AdminOverviewScreen extends StatefulWidget {
   final VoidCallback onNavigateToDoctors;
   final VoidCallback onNavigateToArticles;
+  final FirebaseFirestore? firestore;
 
   const AdminOverviewScreen({
     super.key,
     required this.onNavigateToDoctors,
     required this.onNavigateToArticles,
+    this.firestore,
   });
 
   @override
@@ -34,10 +36,14 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
   List<AdminArticleModel> _articles = [];
   bool _isLoadingArticles = true;
   String? _articlesErrorMessage;
+  late final Stream<List<AdminDoctorModel>> _doctorsStream;
 
   @override
   void initState() {
     super.initState();
+    _doctorsStream = DoctorService.instance.watchAllDoctorsForAdmin(
+      firestore: widget.firestore,
+    );
     _loadArticles();
   }
 
@@ -73,11 +79,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
     final email = user?.email ?? 'admin@heartcare.id';
     final uid = user?.uid ?? 'admin_uid';
 
-    final repo = AdminMockRepository.instance;
-
-    return ValueListenableBuilder<List<AdminDoctorModel>>(
-      valueListenable: repo.doctorsNotifier,
-      builder: (context, doctors, _) {
+    return StreamBuilder<List<AdminDoctorModel>>(
+      stream: _doctorsStream,
+      builder: (context, snapshot) {
+        final doctors = snapshot.data ?? const <AdminDoctorModel>[];
         final articles = _articles;
         final totalDoctors = doctors.length;
         final readyDoctors = doctors
@@ -85,7 +90,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
             .length;
         final pendingReviewDoctors = doctors
             .where((d) => !d.verifiedByAdmin || !d.isActive)
-                .toList();
+            .toList();
             final publishedArticles = articles
                 .where((a) => a.status == 'published')
                 .length;
@@ -200,7 +205,9 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => const AddDoctorPage(),
+                                  builder: (_) => AddDoctorPage(
+                                    firestore: widget.firestore,
+                                  ),
                                 ),
                               );
                             },
@@ -405,8 +412,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) =>
-                                          DoctorDetailPage(doctorId: doc.uid),
+                                      builder: (_) => DoctorDetailPage(
+                                        doctorId: doc.uid,
+                                        firestore: widget.firestore,
+                                      ),
                                     ),
                                   );
                                 },

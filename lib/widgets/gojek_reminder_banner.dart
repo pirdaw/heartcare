@@ -97,8 +97,8 @@ class GojekReminderBannerManager {
         builder: (context) => KonsultasiDokterPage(
           chatId: reminder.chatId,
           isDoctorView: reminder.isDoctorView,
-          doctorName: reminder.doctorName ?? 'dr. Nurlitta Dwi',
-          doctorPhoto: reminder.doctorPhoto ?? 'assets/images/dokter_nurlitta.jpg',
+          doctorName: reminder.doctorName ?? 'Dokter Spesialis Jantung',
+          doctorPhoto: reminder.doctorPhoto ?? '',
           doctorSpecialty: reminder.doctorSpecialty ?? 'Spesialis Jantung',
           patientName: reminder.patientName ?? 'Pasien',
           patientId: reminder.patientId,

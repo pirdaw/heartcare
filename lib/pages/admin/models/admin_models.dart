@@ -97,6 +97,90 @@ class AdminDoctorModel {
       'updatedAt': updatedAt?.toIso8601String(),
     };
   }
+
+  /// Konversi ke Map untuk penyimpanan di koleksi Firestore `doctors/{uid}`.
+  Map<String, dynamic> toFirestore({bool isCreate = false}) {
+    final cleanTelepon = telepon.trim();
+    return {
+      'uid': uid.trim(),
+      'nama': nama.trim(),
+      'email': email.trim(),
+      'role': 'doctor',
+      'sip': sip.trim(),
+      'sipExpiry': sipExpiry.trim(),
+      'spesialis': spesialis.trim(),
+      'lokasi': lokasi.trim(),
+      'telepon': cleanTelepon,
+      'noWa': cleanTelepon,
+      'whatsapp': cleanTelepon,
+      'foto': foto.trim(),
+      'tentang': tentang.trim(),
+      'isActive': isActive,
+      'verifiedByAdmin': verifiedByAdmin,
+      'verificationStatus': verifiedByAdmin ? 'verified' : 'pending',
+      'isOnline': isOnline,
+      if (isCreate) 'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  /// Factory untuk membuat AdminDoctorModel dari Map dokumen Firestore (`doctors` / `users`).
+  factory AdminDoctorModel.fromMap(
+    Map<String, dynamic> data, {
+    required String uid,
+  }) {
+    DateTime? parseNullableDateTime(dynamic value) {
+      if (value is Timestamp) return value.toDate();
+      if (value is DateTime) return value;
+      if (value is String && value.trim().isNotEmpty) {
+        return DateTime.tryParse(value.trim());
+      }
+      return null;
+    }
+
+    final rawIsActive = data['isActive'] ?? data['active'];
+    final bool resolvedIsActive = rawIsActive is bool
+        ? rawIsActive
+        : (rawIsActive is String
+              ? rawIsActive.trim().toLowerCase() != 'false'
+              : true);
+
+    final verificationStatus = (data['verificationStatus'] as String? ?? '')
+        .trim()
+        .toLowerCase();
+    final bool resolvedVerified = data['verifiedByAdmin'] is bool
+        ? data['verifiedByAdmin'] as bool
+        : (verificationStatus == 'verified');
+
+    final telepon =
+        ((data['telepon'] ??
+                    data['noWa'] ??
+                    data['whatsapp'] ??
+                    data['noTelepon'] ??
+                    data['phone'])
+                as String? ??
+            '')
+            .trim();
+
+    return AdminDoctorModel(
+      uid: uid,
+      nama: (data['nama'] as String? ?? data['name'] as String? ?? '').trim(),
+      email: (data['email'] as String? ?? '').trim(),
+      role: (data['role'] as String? ?? 'doctor').trim(),
+      sip: (data['sip'] as String? ?? '').trim(),
+      sipExpiry: (data['sipExpiry'] as String? ?? '').trim(),
+      spesialis: (data['spesialis'] as String? ?? '').trim(),
+      lokasi: (data['lokasi'] as String? ?? '').trim(),
+      telepon: telepon,
+      foto: (data['foto'] as String? ?? '').trim(),
+      tentang: (data['tentang'] as String? ?? '').trim(),
+      isActive: resolvedIsActive,
+      verifiedByAdmin: resolvedVerified,
+      isOnline: data['isOnline'] as bool? ?? false,
+      createdAt: parseNullableDateTime(data['createdAt']),
+      updatedAt: parseNullableDateTime(data['updatedAt']),
+    );
+  }
 }
 
 /// Model data administratif untuk artikel edukasi kardiovaskular.

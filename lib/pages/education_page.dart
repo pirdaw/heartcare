@@ -927,13 +927,14 @@ class _EducationPageState extends State<EducationPage> {
                             width: 32,
                             height: 32,
                             decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.white, width: 1.5),
-                              image: const DecorationImage(
-                                image: AssetImage(
-                                    'assets/images/dokter_nurlitta.jpg'),
-                                fit: BoxFit.cover,
-                              ),
+                            ),
+                            child: const Icon(
+                              Icons.medical_services_rounded,
+                              color: Colors.white,
+                              size: 17,
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -941,7 +942,7 @@ class _EducationPageState extends State<EducationPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'dr. Nurlitta, Sp.JP',
+                                'Tim Medis HeartCare',
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -2189,61 +2190,21 @@ class _EducationPageState extends State<EducationPage> {
           children: [
             Row(
               children: [
-                // Overlapping avatar stack
-                SizedBox(
-                  width: 72,
-                  height: 36,
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: 0,
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                            image: const DecorationImage(
-                              image: AssetImage(
-                                  'assets/images/dokter_nurlitta.jpg'),
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 18,
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                            image: const DecorationImage(
-                              image:
-                                  AssetImage('assets/images/dokter_andi.jpg'),
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 36,
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                            image: const DecorationImage(
-                              image:
-                                  AssetImage('assets/images/dokter_rina.jpg'),
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0EA5E9).withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFF0EA5E9).withValues(alpha: 0.35),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.medical_services_rounded,
+                    color: Color(0xFF0284C7),
+                    size: 21,
                   ),
                 ),
                 const SizedBox(width: 8),
