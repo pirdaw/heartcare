@@ -122,6 +122,7 @@ class SystemNotificationService {
       final patientId = data['patientId'] as String?;
       final doctorId = data['doctorId'] as String?;
       final chatId = data['chatId'] as String?;
+      final bookingId = data['bookingId'] as String?;
       final isDoctorView = data['isDoctorView'] as bool? ?? false;
 
       Navigator.of(navContext).push(
@@ -132,6 +133,7 @@ class SystemNotificationService {
             patientId: patientId,
             doctorId: doctorId,
             chatId: chatId,
+            bookingId: bookingId,
             isDoctorView: isDoctorView,
           ),
         ),
@@ -267,7 +269,10 @@ class SystemNotificationService {
         'doctorName': reminder.doctorName,
         'doctorId': reminder.doctorId,
         'chatId': reminder.chatId,
+        'bookingId': reminder.bookingId,
+        'patientId': reminder.patientId,
         'patientName': reminder.patientName,
+        'isDoctorView': reminder.isDoctorView,
       });
 
       await _notificationsPlugin.show(
@@ -281,6 +286,14 @@ class SystemNotificationService {
     } catch (e) {
       debugPrint('[SystemNotificationService] Gagal kirim notifikasi reminder: $e');
     }
+  }
+
+  /// Membatalkan satu notifikasi sistem berdasarkan reminderId/key
+  Future<void> cancelReminderNotification(String reminderId) async {
+    if (disableForTesting) return;
+    try {
+      await _notificationsPlugin.cancel(id: reminderId.hashCode & 0x7FFFFFFF);
+    } catch (_) {}
   }
 
   /// Membatalkan seluruh notifikasi sistem yang sedang menggantung di tray

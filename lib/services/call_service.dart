@@ -80,6 +80,9 @@ class CallService extends ChangeNotifier {
     );
   }
 
+  /// Kontrol fitur UI Video Call (disembunyikan sementara dari UI tanpa menghapus backend Agora/Cloud Functions).
+  static bool videoCallUiEnabled = false;
+
   static final CallService instance = CallService._();
 
   final CallFunctionsGateway _gateway;
@@ -202,6 +205,10 @@ class CallService extends ChangeNotifier {
   void initGlobalCallListener() {
     _authStateSub?.cancel();
     _authStateSub = null;
+    if (!videoCallUiEnabled && _incomingCallHandler == null) {
+      _cancelIncomingFirestoreSubscription();
+      return;
+    }
 
     try {
       _authStateSub = _effectiveAuth.authStateChanges().listen(
@@ -502,6 +509,10 @@ class CallService extends ChangeNotifier {
       _isShowingIncomingCall = true;
       _currentCallId = callId;
       customHandler(callId, data);
+      return;
+    }
+    if (!videoCallUiEnabled) {
+      _stopIncomingRingtoneSafe();
       return;
     }
     _showIncomingCallUi(callId, data);

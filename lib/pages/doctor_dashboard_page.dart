@@ -37,7 +37,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
     super.initState();
     ChatService.instance.setActiveRole('doctor');
     CallService.instance.setActiveRole('doctor');
-    CallService.instance.initGlobalCallListener();
+    if (CallService.videoCallUiEnabled) {
+      CallService.instance.initGlobalCallListener();
+    }
     ChatService.instance.initGlobalChatNotificationListener();
     ChatNotificationService.instance.currentAppRole = ChatSenderRole.doctor;
     _doctorProfile = AuthService.instance.getFastDoctorProfile();
@@ -1854,67 +1856,68 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            IconButton(
-                                              icon: const Icon(
-                                                Icons.videocam_rounded,
-                                                color: Color(0xFF0284C7),
-                                                size: 22,
-                                              ),
-                                              tooltip: "Mulai Video Call dengan Pasien",
-                                              onPressed: () async {
-                                                final callId = await CallService
-                                                    .instance
-                                                    .createCallSession(
-                                                      callerName:
-                                                          room.doctorName,
-                                                      callerPhoto:
-                                                          room.doctorPhoto,
-                                                      callerRole: 'doctor',
-                                                      receiverRole: 'patient',
-                                                      doctorId: room.doctorId,
-                                                      doctorName:
-                                                          room.doctorName,
-                                                      doctorPhoto:
-                                                          room.doctorPhoto,
-                                                      doctorSpecialty:
-                                                          room.doctorSpecialty,
-                                                      patientId: room.patientId,
-                                                      patientName:
-                                                          room.patientName,
-                                                      patientPhoto:
-                                                          room.patientPhoto,
-                                                      chatId: room.id,
+                                            if (CallService.videoCallUiEnabled)
+                                              IconButton(
+                                                icon: const Icon(
+                                                  Icons.videocam_rounded,
+                                                  color: Color(0xFF0284C7),
+                                                  size: 22,
+                                                ),
+                                                tooltip: "Mulai Video Call dengan Pasien",
+                                                onPressed: () async {
+                                                  final callId = await CallService
+                                                      .instance
+                                                      .createCallSession(
+                                                        callerName:
+                                                            room.doctorName,
+                                                        callerPhoto:
+                                                            room.doctorPhoto,
+                                                        callerRole: 'doctor',
+                                                        receiverRole: 'patient',
+                                                        doctorId: room.doctorId,
+                                                        doctorName:
+                                                            room.doctorName,
+                                                        doctorPhoto:
+                                                            room.doctorPhoto,
+                                                        doctorSpecialty:
+                                                            room.doctorSpecialty,
+                                                        patientId: room.patientId,
+                                                        patientName:
+                                                            room.patientName,
+                                                        patientPhoto:
+                                                            room.patientPhoto,
+                                                        chatId: room.id,
+                                                      );
+                                                  if (context.mounted) {
+                                                    Navigator.push(
+                                                      context,
+                                                      MaterialPageRoute(
+                                                        builder: (context) =>
+                                                            VideoCallPage(
+                                                              callId: callId,
+                                                              isCaller: true,
+                                                              isDoctorView: true,
+                                                              doctorId:
+                                                                  room.doctorId,
+                                                              doctorName:
+                                                                  room.doctorName,
+                                                              doctorPhoto: room
+                                                                  .doctorPhoto,
+                                                              doctorSpecialty: room
+                                                                  .doctorSpecialty,
+                                                              patientName: room
+                                                                  .patientName,
+                                                              patientPhoto: room
+                                                                  .patientPhoto,
+                                                              patientId:
+                                                                  room.patientId,
+                                                              chatId: room.id,
+                                                            ),
+                                                      ),
                                                     );
-                                                if (context.mounted) {
-                                                  Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (context) =>
-                                                          VideoCallPage(
-                                                            callId: callId,
-                                                            isCaller: true,
-                                                            isDoctorView: true,
-                                                            doctorId:
-                                                                room.doctorId,
-                                                            doctorName:
-                                                                room.doctorName,
-                                                            doctorPhoto: room
-                                                                .doctorPhoto,
-                                                            doctorSpecialty: room
-                                                                .doctorSpecialty,
-                                                            patientName: room
-                                                                .patientName,
-                                                            patientPhoto: room
-                                                                .patientPhoto,
-                                                            patientId:
-                                                                room.patientId,
-                                                            chatId: room.id,
-                                                          ),
-                                                    ),
-                                                  );
-                                                }
-                                              },
-                                            ),
+                                                  }
+                                                },
+                                              ),
                                             const Icon(
                                               Icons.chevron_right_rounded,
                                               color: Color(0xFF94A3B8),
@@ -1929,6 +1932,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                                               builder: (context) =>
                                                   KonsultasiDokterPage(
                                                     chatId: room.id,
+                                                    bookingId: room.bookingId,
                                                     isDoctorView: true,
                                                     doctorName: room.doctorName,
                                                     doctorPhoto:

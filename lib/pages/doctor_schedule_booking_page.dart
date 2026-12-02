@@ -16,6 +16,7 @@ class DoctorScheduleBookingPage extends StatefulWidget {
   final String doctorName;
   final String doctorSpecialty;
   final String doctorPhoto;
+  final DateTime? referenceDate;
 
   const DoctorScheduleBookingPage({
     super.key,
@@ -23,6 +24,7 @@ class DoctorScheduleBookingPage extends StatefulWidget {
     this.doctorName = 'dr. Asya Catherine',
     this.doctorSpecialty = 'Spesialis Jantung & Pembuluh Darah',
     this.doctorPhoto = '',
+    this.referenceDate,
   });
 
   @override
@@ -38,25 +40,25 @@ class _DoctorScheduleBookingPageState extends State<DoctorScheduleBookingPage>
   String _selectedStatusFilter = 'Semua';
 
   // Tanggal yang sedang aktif dilihat pada tab Atur Jadwal
-  String _selectedDateKey = '2026-09-02';
-  String _selectedDateDisplay = 'Sel, 2 September 2026';
-  String _selectedDayName = 'Sel';
-  String _selectedDayNumber = '2';
+  late String _selectedDateKey;
+  late String _selectedDateDisplay;
+  late String _selectedDayName;
+  late String _selectedDayNumber;
 
-  // Daftar 7 hari September 2026
-  final List<Map<String, String>> _defaultDays = [
-    {'key': '2026-09-01', 'full': 'Sen, 1 September 2026', 'day': 'Sen', 'num': '1'},
-    {'key': '2026-09-02', 'full': 'Sel, 2 September 2026', 'day': 'Sel', 'num': '2'},
-    {'key': '2026-09-03', 'full': 'Rab, 3 September 2026', 'day': 'Rab', 'num': '3'},
-    {'key': '2026-09-04', 'full': 'Kam, 4 September 2026', 'day': 'Kam', 'num': '4'},
-    {'key': '2026-09-05', 'full': 'Jum, 5 September 2026', 'day': 'Jum', 'num': '5'},
-    {'key': '2026-09-06', 'full': 'Sab, 6 September 2026', 'day': 'Sab', 'num': '6'},
-    {'key': '2026-09-07', 'full': 'Min, 7 September 2026', 'day': 'Min', 'num': '7'},
-  ];
+  // Daftar 7 hari mendatang untuk jadwal praktik
+  late final List<Map<String, String>> _defaultDays;
 
   @override
   void initState() {
     super.initState();
+    _defaultDays = BookingService.buildUpcomingDateOptions(
+      referenceDate: widget.referenceDate,
+    );
+    final initialDay = _defaultDays.first;
+    _selectedDateKey = initialDay['key']!;
+    _selectedDateDisplay = initialDay['full']!;
+    _selectedDayName = initialDay['day']!;
+    _selectedDayNumber = initialDay['num']!;
     _tabController = TabController(length: 2, vsync: this);
     BookingService.instance.addListener(_onServiceChanged);
     BookingService.instance.init();
@@ -318,9 +320,16 @@ class _DoctorScheduleBookingPageState extends State<DoctorScheduleBookingPage>
     }).length;
     final accepted = bookings.where((b) {
       final s = b.status.toLowerCase();
-      return s == 'diterima' || s == 'accepted' || s == 'booked';
+      return s == 'diterima' ||
+          s == 'accepted' ||
+          s == 'booked' ||
+          s == 'confirmed' ||
+          s == 'in_progress';
     }).length;
-    final completed = bookings.where((b) => b.status.toLowerCase() == 'selesai').length;
+    final completed = bookings.where((b) {
+      final s = b.status.toLowerCase();
+      return s == 'selesai' || s == 'completed';
+    }).length;
 
     return Row(
       children: [
@@ -633,7 +642,12 @@ class _DoctorScheduleBookingPageState extends State<DoctorScheduleBookingPage>
   Widget _buildActionButtons(DoctorBooking booking, bool isDark) {
     final status = booking.status.trim().toLowerCase();
     final isPending = status == 'menunggu konfirmasi' || status == 'pending';
-    final isAccepted = status == 'diterima' || status == 'accepted' || status == 'booked';
+    final isAccepted =
+        status == 'diterima' ||
+        status == 'accepted' ||
+        status == 'booked' ||
+        status == 'confirmed' ||
+        status == 'in_progress';
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
@@ -877,6 +891,10 @@ class _DoctorScheduleBookingPageState extends State<DoctorScheduleBookingPage>
                             doctorName: widget.doctorName,
                             doctorSpecialty: widget.doctorSpecialty,
                             doctorPhoto: widget.doctorPhoto,
+                            chatId: booking.chatId.isNotEmpty
+                                ? booking.chatId
+                                : null,
+                            bookingId: booking.id,
                             isDoctorView: true,
                             patientName: booking.patientName,
                             patientId: booking.patientId,
@@ -2030,7 +2048,11 @@ class _DoctorScheduleBookingPageState extends State<DoctorScheduleBookingPage>
     if (s == 'menunggu konfirmasi' || s == 'pending') {
       return const Color(0xFFF59E0B); // Amber / Kuning
     }
-    if (s == 'diterima' || s == 'accepted' || s == 'booked') {
+    if (s == 'diterima' ||
+        s == 'accepted' ||
+        s == 'booked' ||
+        s == 'confirmed' ||
+        s == 'in_progress') {
       return const Color(0xFF10B981); // Hijau Emerald
     }
     if (s == 'selesai' || s == 'completed') {
@@ -2045,6 +2067,8 @@ class _DoctorScheduleBookingPageState extends State<DoctorScheduleBookingPage>
   String _getStatusDisplay(String status) {
     final s = status.trim().toLowerCase();
     if (s == 'menunggu konfirmasi' || s == 'pending') return 'Menunggu Konfirmasi';
+    if (s == 'confirmed') return 'Terkonfirmasi';
+    if (s == 'in_progress') return 'Sedang Berlangsung';
     if (s == 'diterima' || s == 'accepted' || s == 'booked') return 'Diterima';
     if (s == 'selesai' || s == 'completed') return 'Selesai';
     if (s == 'ditolak' || s == 'rejected') return 'Ditolak';

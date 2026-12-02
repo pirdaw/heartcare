@@ -570,5 +570,111 @@ void main() {
       await sub.cancel();
       ChatNotificationService.instance.clearActiveChatRoom();
     });
+
+    test('Duplicate notification with same messageId/eventKey or identical burst is suppressed', () async {
+      final emitted = <ChatNotificationItem>[];
+      final sub = ChatNotificationService.instance.onNewNotification.listen(
+        emitted.add,
+      );
+
+      ChatNotificationService.instance.notifyIncomingMessage(
+        conversationDoctorName: 'dr. Asya Catherine',
+        doctorPhoto: 'assets/images/dokter_asya.jpg',
+        doctorSpecialty: 'Spesialis Jantung',
+        patientName: 'Budi Santoso',
+        patientId: 'pat_budi',
+        doctorId: 'doc_asya',
+        senderRole: ChatSenderRole.doctor,
+        senderName: 'dr. Asya Catherine',
+        message: 'Silakan masuk ke ruang konsultasi sekarang.',
+        chatId: 'chat_pat_budi_doc_asya',
+        messageId: 'msg_unique_100',
+      );
+
+      // Pengiriman ulang dengan messageId sama tidak boleh memicu notifikasi duplikat
+      ChatNotificationService.instance.notifyIncomingMessage(
+        conversationDoctorName: 'dr. Asya Catherine',
+        doctorPhoto: 'assets/images/dokter_asya.jpg',
+        doctorSpecialty: 'Spesialis Jantung',
+        patientName: 'Budi Santoso',
+        patientId: 'pat_budi',
+        doctorId: 'doc_asya',
+        senderRole: ChatSenderRole.doctor,
+        senderName: 'dr. Asya Catherine',
+        message: 'Silakan masuk ke ruang konsultasi sekarang.',
+        chatId: 'chat_pat_budi_doc_asya',
+        messageId: 'msg_unique_100',
+      );
+
+      // Burst duplikat tanpa messageId juga dicegah
+      ChatNotificationService.instance.notifyIncomingMessage(
+        conversationDoctorName: 'dr. Asya Catherine',
+        doctorPhoto: 'assets/images/dokter_asya.jpg',
+        doctorSpecialty: 'Spesialis Jantung',
+        patientName: 'Budi Santoso',
+        patientId: 'pat_budi',
+        doctorId: 'doc_asya',
+        senderRole: ChatSenderRole.doctor,
+        senderName: 'dr. Asya Catherine',
+        message: 'Pesan burst sama persis',
+        chatId: 'chat_pat_budi_doc_asya',
+      );
+      ChatNotificationService.instance.notifyIncomingMessage(
+        conversationDoctorName: 'dr. Asya Catherine',
+        doctorPhoto: 'assets/images/dokter_asya.jpg',
+        doctorSpecialty: 'Spesialis Jantung',
+        patientName: 'Budi Santoso',
+        patientId: 'pat_budi',
+        doctorId: 'doc_asya',
+        senderRole: ChatSenderRole.doctor,
+        senderName: 'dr. Asya Catherine',
+        message: 'Pesan burst sama persis',
+        chatId: 'chat_pat_budi_doc_asya',
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(emitted.length, 2);
+
+      await sub.cancel();
+    });
+
+    test('Chat access validation rejects unauthorized users and mismatched chatId', () {
+      expect(
+        ChatNotificationService.canAccessChatParticipants(
+          userId: 'pat_1',
+          patientId: 'pat_1',
+          doctorId: 'doc_asya',
+          chatId: 'chat_pat_1_doc_asya',
+        ),
+        isTrue,
+      );
+      expect(
+        ChatNotificationService.canAccessChatParticipants(
+          userId: 'doc_asya',
+          patientId: 'pat_1',
+          doctorId: 'doc_asya',
+          chatId: 'chat_pat_1_doc_asya',
+        ),
+        isTrue,
+      );
+      expect(
+        ChatNotificationService.canAccessChatParticipants(
+          userId: 'intruder_99',
+          patientId: 'pat_1',
+          doctorId: 'doc_asya',
+          chatId: 'chat_pat_1_doc_asya',
+        ),
+        isFalse,
+      );
+      expect(
+        ChatNotificationService.canAccessChatParticipants(
+          userId: 'pat_1',
+          patientId: 'pat_1',
+          doctorId: 'doc_asya',
+          chatId: 'chat_pat_2_doc_asya',
+        ),
+        isFalse,
+      );
+    });
   });
 }

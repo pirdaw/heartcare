@@ -597,7 +597,13 @@ class DoctorService {
     controller = StreamController<List<Map<String, dynamic>>>.broadcast(
       onListen: () {
         try {
-          doctorsSub = db.collection('doctors').snapshots().listen(
+          Query<Map<String, dynamic>> doctorsQuery;
+          try {
+            doctorsQuery = verifiedActiveDoctorsQuery(db);
+          } catch (_) {
+            doctorsQuery = db.collection('doctors');
+          }
+          doctorsSub = doctorsQuery.snapshots().listen(
             (snap) {
               doctorsInitialized = true;
               doctorsFromCacheOnly = snap.metadata.isFromCache;

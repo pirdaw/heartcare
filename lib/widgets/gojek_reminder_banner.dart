@@ -96,6 +96,7 @@ class GojekReminderBannerManager {
       MaterialPageRoute(
         builder: (context) => KonsultasiDokterPage(
           chatId: reminder.chatId,
+          bookingId: reminder.bookingId,
           isDoctorView: reminder.isDoctorView,
           doctorName: reminder.doctorName ?? 'Dokter Spesialis Jantung',
           doctorPhoto: reminder.doctorPhoto ?? '',

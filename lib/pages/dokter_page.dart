@@ -88,33 +88,50 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
       final db = widget.firestore ?? FirebaseFirestore.instance;
       final List<Map<String, dynamic>> rawEntries = [];
 
-      final usersSnap = await db
-          .collection('users')
-          .get(const GetOptions(source: Source.serverAndCache))
-          .timeout(const Duration(seconds: 8));
-      for (final doc in usersSnap.docs) {
-        rawEntries.add(
-          Map<String, dynamic>.from(doc.data())
-            ..['id'] = doc.id
-            ..['uid'] = doc.id,
-        );
+      try {
+        Query<Map<String, dynamic>> doctorsQuery;
+        try {
+          doctorsQuery = DoctorService.verifiedActiveDoctorsQuery(db);
+        } catch (_) {
+          doctorsQuery = db.collection('doctors');
+        }
+        final doctorsSnap = await doctorsQuery
+            .get(const GetOptions(source: Source.serverAndCache))
+            .timeout(const Duration(seconds: 6));
+        for (final doc in doctorsSnap.docs) {
+          rawEntries.add(
+            Map<String, dynamic>.from(doc.data())
+              ..['id'] = doc.id
+              ..['uid'] = doc.id,
+          );
+        }
+      } catch (e) {
+        debugPrint('[PilihDokterPage] Refresh doctors collection error: $e');
       }
 
-      final doctorsSnap = await db
-          .collection('doctors')
-          .get(const GetOptions(source: Source.serverAndCache))
-          .timeout(const Duration(seconds: 6));
-      for (final doc in doctorsSnap.docs) {
-        rawEntries.add(
-          Map<String, dynamic>.from(doc.data())
-            ..['id'] = doc.id
-            ..['uid'] = doc.id,
-        );
+      if (rawEntries.isEmpty) {
+        try {
+          final usersSnap = await db
+              .collection('users')
+              .get(const GetOptions(source: Source.serverAndCache))
+              .timeout(const Duration(seconds: 8));
+          for (final doc in usersSnap.docs) {
+            rawEntries.add(
+              Map<String, dynamic>.from(doc.data())
+                ..['id'] = doc.id
+                ..['uid'] = doc.id,
+            );
+          }
+        } catch (e) {
+          debugPrint('[PilihDokterPage] Refresh users fallback error: $e');
+        }
       }
 
-      final deduplicated = DoctorService.deduplicateAndBuildDoctors(rawEntries);
-      await DoctorService.instance.replaceCachedDoctors(deduplicated);
-      await _loadCachedDoctors();
+      if (rawEntries.isNotEmpty) {
+        final deduplicated = DoctorService.deduplicateAndBuildDoctors(rawEntries);
+        await DoctorService.instance.replaceCachedDoctors(deduplicated);
+        await _loadCachedDoctors();
+      }
     } catch (e) {
       debugPrint('[PilihDokterPage] Refresh doctors error: $e');
     } finally {
@@ -824,54 +841,55 @@ class _PilihDokterPageState extends State<PilihDokterPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               // TOMBOL VIDEO CALL LANGSUNG
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: onVideoCall,
-                  child: Container(
-                    width: 58,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF10B981), Color(0xFF059669)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF10B981)
-                              .withValues(alpha: 0.35),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+              if (CallService.videoCallUiEnabled) ...[
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: onVideoCall,
+                    child: Container(
+                      width: 58,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF10B981), Color(0xFF059669)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.videocam_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          tr('Video', 'Video'),
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF10B981)
+                                .withValues(alpha: 0.35),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.videocam_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tr('Video', 'Video'),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-
-              const SizedBox(height: 6),
+                const SizedBox(height: 6),
+              ],
 
               // TOMBOL CHAT / PESAN DENGAN UNREAD BADGE
               ListenableBuilder(

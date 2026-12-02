@@ -1,97 +1,787 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // =============================================
-    // HELPER FUNCTIONS
-    // =============================================
-    
-    // Cek apakah user sudah login
+
+    // =========================================================================
+    // HELPER FUNCTIONS (OTENTIKASI, OTORISASI, & VALIDASI SESI BOOKING-CHAT)
+    // =========================================================================
+
     function isAuthenticated() {
       return request.auth != null;
     }
-    
-    // Cek apakah user adalah pemilik dokumen
+
     function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+      return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // =============================================
-    // USER PROFILES
-    // Dokter dan pasien perlu baca profil satu sama lain
-    // =============================================
-    match /users/{userId} {
-      // Baca publik agar pasien bisa lihat profil dokter dan sebaliknya
-      allow read: if true;
-      // Hanya pemilik akun yang bisa menulis profil sendiri
-      allow write: if isOwner(userId);
+    function isNonAnonymousUser() {
+      return isAuthenticated()
+          && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+    }
 
-      // Rekam skrining kesehatan jantung pasien
+    // Hak Admin HANYA diakui dari Firebase Auth Custom Claim `admin == true` (non-anonim).
+    // Field Firestore `role: 'admin'` TIDAK PERNAH memberikan hak Admin.
+    function isAdmin() {
+      return isNonAnonymousUser() && request.auth.token.get('admin', false) == true;
+    }
+
+    function isNonEmptyString(val) {
+      return val is string && val.trim().size() > 0;
+    }
+
+    function getEffectiveChatStatus(data) {
+      return data.get('bookingStatus', data.get('status', ''));
+    }
+
+    function isConfirmedChatBookingStatus(status) {
+      return status in ['confirmed', 'in_progress', 'Diterima', 'diterima', 'accepted', 'booked'];
+    }
+
+    function isCancelledBookingStatus(status) {
+      return status in [
+        'Dibatalkan', 'dibatalkan', 'cancelled', 'canceled',
+        'Ditolak', 'ditolak', 'rejected'
+      ];
+    }
+
+    function isCompletedBookingStatus(status) {
+      return status in ['Selesai', 'selesai', 'completed'];
+    }
+
+    function isBookingBoundChat(data) {
+      return data.keys().hasAny(['bookingId', 'startAt', 'endAt', 'bookingStatus', 'status']);
+    }
+
+    function isValidBookingWindowTimestamps(data) {
+      return data.get('startAt', null) is timestamp
+          && data.get('endAt', null) is timestamp
+          && data.endAt == data.startAt + duration.value(30, 'm');
+    }
+
+    // Chat aktif HANYA jika:
+    // - Bukan room yang terikat booking (kompatibilitas fitur chat umum lama), ATAU
+    // - Status booking confirmed/diterima (bukan dibatalkan/ditolak/selesai),
+    //   durasi tepat 30 menit (endAt == startAt + 30m),
+    //   dan waktu server `request.time` berada pada rentang [startAt, endAt).
+    function isChatSessionActiveForWrite(chatData) {
+      let status = getEffectiveChatStatus(chatData);
+      return !isBookingBoundChat(chatData)
+          || (
+               isConfirmedChatBookingStatus(status)
+            && isValidBookingWindowTimestamps(chatData)
+            && request.time >= chatData.startAt
+            && request.time < chatData.endAt
+             );
+    }
+
+    // =========================================================================
+    // A. USER PROFILES (/users/{userId}) & SCREENINGS SUBCOLLECTION
+    // =========================================================================
+
+    function isValidUserCreateByOwner(userId) {
+      let allowedKeys = [
+        'uid', 'nama', 'name', 'email', 'telepon', 'phone', 'noHp',
+        'ttl', 'tanggalLahir', 'tanggal_lahir', 'jenisKelamin', 'gender',
+        'alamat', 'golonganDarah', 'tinggiBadan', 'beratBadan', 'alergi',
+        'penyakitDiderita', 'riwayatOperasi', 'fotoProfil', 'foto',
+        'role', 'createdAt', 'updatedAt'
+      ];
+      return request.resource.data.keys().hasOnly(allowedKeys)
+          && (!request.resource.data.keys().hasAny(['uid']) || request.resource.data.uid == userId)
+          && (!request.resource.data.keys().hasAny(['role']) || request.resource.data.role == 'patient');
+    }
+
+    function isValidUserUpdateByOwner(userId) {
+      let patientEditableKeys = [
+        'nama', 'name', 'email', 'telepon', 'phone', 'noHp',
+        'ttl', 'tanggalLahir', 'tanggal_lahir', 'jenisKelamin', 'gender',
+        'alamat', 'golonganDarah', 'tinggiBadan', 'beratBadan', 'alergi',
+        'penyakitDiderita', 'riwayatOperasi', 'fotoProfil', 'foto',
+        'updatedAt'
+      ];
+      let doctorExtraEditableKeys = [
+        'sip', 'sipExpiry', 'spesialis', 'lokasi', 'pengalaman', 'tentang',
+        'noWa', 'whatsapp', 'isOnline', 'lastActiveAt'
+      ];
+      let immutableOrPrivilegedKeys = [
+        'role', 'uid', 'isActive', 'active', 'status',
+        'verifiedByAdmin', 'verificationStatus', 'isVerified',
+        'verifiedAt', 'approvedBy', 'customClaims', 'admin', 'isAdmin',
+        'disabled', 'createdAt'
+      ];
+      let isExistingDoctor = resource.data.get('role', '') == 'doctor';
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return !changedKeys.hasAny(immutableOrPrivilegedKeys)
+          && (!request.resource.data.keys().hasAny(['uid']) || request.resource.data.uid == userId)
+          && (
+               (!isExistingDoctor && changedKeys.hasOnly(patientEditableKeys))
+            || (isExistingDoctor && changedKeys.hasOnly(patientEditableKeys.concat(doctorExtraEditableKeys)))
+             );
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && !isAdmin() && isValidUserCreateByOwner(userId);
+      allow update: if isOwner(userId) && !isAdmin() && resource != null && isValidUserUpdateByOwner(userId);
+      allow delete: if false;
+
       match /screenings/{screeningId} {
-        // Pasien dan dokter yang login bisa baca rekam skrining
-        allow read: if isAuthenticated();
-        // Pemilik akun bisa menulis skrining sendiri
-        allow write: if isOwner(userId);
+        allow read, write: if isOwner(userId) && !isAdmin();
       }
     }
-    
-    // =============================================
-    // DOCTOR LISTINGS
-    // =============================================
-    match /doctors/{doctorId} {
-      // Siapapun bisa baca daftar dokter (untuk pilih dokter)
-      allow read: if true;
-      // Hanya user yang login bisa update data dokter
-      allow write: if isAuthenticated();
+
+    // =========================================================================
+    // B. DOCTOR CATALOG (/doctors/{doctorId}) & SCHEDULES (/doctor_schedules)
+    // =========================================================================
+
+    function isVerifiedActiveDoctorDoc(data) {
+      return data.get('role', '') == 'doctor'
+          && data.get('isActive', false) == true
+          && (
+               data.get('verifiedByAdmin', false) == true
+            || data.get('verificationStatus', '') == 'verified'
+             );
     }
-    
-    // =============================================
-    // CHAT ROOMS
-    // Hanya user yang terautentikasi (login) yang bisa akses
-    // Query selalu dilakukan per-dokter atau per-pasien di app layer
-    // =============================================
-    match /chats/{chatId} {
-      // Baca: siapapun yang sudah login bisa baca chat
-      // (keamanan data dijaga melalui query filter di sisi aplikasi:
-      //  dokter hanya query chatnya sendiri, pasien hanya query chatnya sendiri)
+
+    function isValidDoctorSelfUpdate() {
+      let editableKeys = [
+        'nama', 'name', 'foto', 'sip', 'spesialis', 'lokasi',
+        'pengalaman', 'tentang', 'telepon', 'noWa', 'whatsapp',
+        'jenisKelamin', 'isOnline', 'lastActiveAt', 'updatedAt'
+      ];
+      let protectedKeys = [
+        'role', 'uid', 'isActive', 'active', 'status',
+        'verifiedByAdmin', 'verificationStatus', 'isVerified',
+        'verifiedAt', 'approvedBy', 'createdAt', 'email'
+      ];
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return resource.data.get('role', '') == 'doctor'
+          && !changedKeys.hasAny(protectedKeys)
+          && changedKeys.hasOnly(editableKeys);
+    }
+
+    match /doctors/{doctorId} {
+      allow get: if isAdmin()
+                 || isOwner(doctorId)
+                 || (isAuthenticated() && resource != null && isVerifiedActiveDoctorDoc(resource.data));
+      allow list: if isAdmin()
+                  || (isAuthenticated() && resource != null && isVerifiedActiveDoctorDoc(resource.data));
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (isOwner(doctorId) && resource != null && isValidDoctorSelfUpdate());
+      allow delete: if isAdmin();
+    }
+
+    match /doctor_schedules/{scheduleId} {
       allow read: if isAuthenticated();
-      
-      // Buat chat baru: user yang login (sebagai pasien atau dokter)
-      allow create: if isAuthenticated();
-      
-      // Update chat (lastMessage, unread count): user yang login
-      allow update: if isAuthenticated();
-      
-      // Hapus: tidak diizinkan
+      allow create: if isAuthenticated()
+                    && !isAdmin()
+                    && request.resource.data.get('doctorId', '') == request.auth.uid
+                    && exists(/databases/$(database)/documents/doctors/$(request.auth.uid))
+                    && isVerifiedActiveDoctorDoc(get(/databases/$(database)/documents/doctors/$(request.auth.uid)).data)
+                    && request.resource.data.get('durationMinutes', 30) == 30;
+      allow update: if isAuthenticated()
+                    && !isAdmin()
+                    && resource != null
+                    && resource.data.get('doctorId', '') == request.auth.uid
+                    && request.resource.data.get('doctorId', '') == resource.data.get('doctorId', '')
+                    && request.resource.data.get('durationMinutes', 30) == 30;
       allow delete: if false;
-      
-      // =============================================
-      // SUB-KOLEKSI PESAN
-      // =============================================
+    }
+
+    // =========================================================================
+    // C. CONSULTATION BOOKINGS & ATOMIC SLOT LOCKS
+    // =========================================================================
+
+    function isBookingParticipant(data) {
+      return isAuthenticated()
+          && !isAdmin()
+          && data != null
+          && (
+               request.auth.uid == data.get('patientId', '')
+            || request.auth.uid == data.get('doctorId', '')
+             );
+    }
+
+    function isValidBookingCreate(bookingId) {
+      let data = request.resource.data;
+      let patientId = data.get('patientId', '');
+      let doctorId = data.get('doctorId', '');
+      let startMin = data.get('startMinutes', -1);
+      let endMin = data.get('endMinutes', -1);
+      return isAuthenticated()
+          && !isAdmin()
+          && data.get('id', '') == bookingId
+          && isNonEmptyString(patientId)
+          && isNonEmptyString(doctorId)
+          && patientId == request.auth.uid
+          && patientId != doctorId
+          && exists(/databases/$(database)/documents/doctors/$(doctorId))
+          && isVerifiedActiveDoctorDoc(get(/databases/$(database)/documents/doctors/$(doctorId)).data)
+          && data.get('durationMinutes', 0) == 30
+          && startMin is int
+          && endMin is int
+          && startMin >= 0
+          && endMin <= 1440
+          && (endMin - startMin) == 30
+          && data.get('status', '') == 'confirmed'
+          && isNonEmptyString(data.get('chatId', ''));
+    }
+
+    function hasScheduledStartReached(oldData) {
+      let chatId = oldData.get('chatId', '');
+      return (oldData.get('startAt', null) is timestamp
+              && oldData.get('endAt', null) is timestamp
+              && request.time >= oldData.startAt
+              && request.time < oldData.endAt)
+          || (isNonEmptyString(chatId)
+              && exists(/databases/$(database)/documents/chats/$(chatId))
+              && get(/databases/$(database)/documents/chats/$(chatId)).data.get('startAt', null) is timestamp
+              && get(/databases/$(database)/documents/chats/$(chatId)).data.get('endAt', null) is timestamp
+              && request.time >= get(/databases/$(database)/documents/chats/$(chatId)).data.startAt
+              && request.time < get(/databases/$(database)/documents/chats/$(chatId)).data.endAt);
+    }
+
+    function hasScheduledEndReached(oldData) {
+      let chatId = oldData.get('chatId', '');
+      return (oldData.get('endAt', null) is timestamp
+              && request.time >= oldData.endAt)
+          || (isNonEmptyString(chatId)
+              && exists(/databases/$(database)/documents/chats/$(chatId))
+              && get(/databases/$(database)/documents/chats/$(chatId)).data.get('endAt', null) is timestamp
+              && request.time >= get(/databases/$(database)/documents/chats/$(chatId)).data.endAt);
+    }
+
+    function isValidBookingStatusUpdate() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let oldStatus = oldData.get('status', '');
+      let newStatus = newData.get('status', '');
+      let changedKeys = newData.diff(oldData).affectedKeys();
+      let immutableKeys = [
+        'id', 'doctorId', 'patientId', 'chatId',
+        'dateKey', 'startMinutes', 'endMinutes', 'durationMinutes',
+        'timeSlot', 'startAt', 'endAt', 'createdAt'
+      ];
+      let isDoctor = request.auth.uid == oldData.get('doctorId', '');
+      let isPatient = request.auth.uid == oldData.get('patientId', '');
+
+      return isBookingParticipant(oldData)
+          && !changedKeys.hasAny(immutableKeys)
+          && changedKeys.hasOnly(['status', 'rejectionReason', 'updatedAt'])
+          && !isCancelledBookingStatus(oldStatus)
+          && !isCompletedBookingStatus(oldStatus)
+          && (
+               (isPatient && newStatus in ['Dibatalkan', 'dibatalkan', 'cancelled', 'canceled'])
+            || (newStatus == 'in_progress'
+                && oldStatus in ['confirmed', 'Diterima', 'diterima', 'accepted', 'booked']
+                && hasScheduledStartReached(oldData))
+            || (newStatus in ['completed', 'Selesai', 'selesai']
+                && isConfirmedChatBookingStatus(oldStatus)
+                && hasScheduledEndReached(oldData))
+            || (isDoctor && newStatus in [
+                 'Diterima', 'accepted', 'Ditolak', 'rejected',
+                 'Selesai', 'selesai', 'completed', 'Dibatalkan', 'dibatalkan', 'cancelled', 'canceled'
+               ])
+             );
+    }
+
+    match /consultation_bookings/{bookingId} {
+      allow read: if resource != null && isBookingParticipant(resource.data);
+      allow create: if isValidBookingCreate(bookingId);
+      allow update: if resource != null && isValidBookingStatusUpdate();
+      allow delete: if false;
+    }
+
+    match /consultation_slot_locks/{lockId} {
+      allow read: if isAuthenticated();
+
+      // Penguncian slot baru hanya oleh pasien terautentikasi saat slot bebas
+      allow create: if isAuthenticated()
+                    && !isAdmin()
+                    && request.resource.data.get('lockId', '') == lockId
+                    && request.resource.data.get('patientId', '') == request.auth.uid
+                    && request.resource.data.get('doctorId', '') != request.auth.uid
+                    && request.resource.data.get('durationMinutes', 0) == 30
+                    && request.resource.data.get('isBlocked', false) == true
+                    && request.resource.data.get('status', '') == 'confirmed'
+                    && isNonEmptyString(request.resource.data.get('bookingId', ''))
+                    && exists(/databases/$(database)/documents/doctors/$(request.resource.data.get('doctorId', '')));
+
+      allow update: if isAuthenticated()
+                    && !isAdmin()
+                    && resource != null
+                    && request.resource.data.get('doctorId', '') == resource.data.get('doctorId', '')
+                    && request.resource.data.get('dateKey', '') == resource.data.get('dateKey', '')
+                    && request.resource.data.get('startMinutes', -1) == resource.data.get('startMinutes', -1)
+                    && request.resource.data.get('endMinutes', -1) == resource.data.get('endMinutes', -1)
+                    && (
+                         // Re-booking slot yang sebelumnya dibatalkan / tidak terblokir
+                         (
+                           resource.data.get('isBlocked', false) == false
+                        && request.resource.data.get('patientId', '') == request.auth.uid
+                        && request.resource.data.get('isBlocked', false) == true
+                        && request.resource.data.get('status', '') == 'confirmed'
+                        && request.resource.data.get('durationMinutes', 0) == 30
+                         )
+                      || // Pelepasan lock hanya oleh peserta booking terkait
+                         (
+                           isBookingParticipant(resource.data)
+                        && request.resource.data.get('isBlocked', true) == false
+                        && (
+                             isCancelledBookingStatus(request.resource.data.get('status', ''))
+                          || isCompletedBookingStatus(request.resource.data.get('status', ''))
+                           )
+                         )
+                       );
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // D. CHAT ROOMS (/chats/{chatId}) & SUBKOLEKSI MESSAGES
+    // - Hanya pasien & dokter peserta booking yang bisa baca/tulis
+    // - Booking dibatalkan tidak dapat diakses
+    // - Kirim pesan dibatasi pada [startAt, endAt) via server `request.time`
+    // - Setelah `endAt`, riwayat chat read-only (baca diizinkan, kirim ditolak)
+    // =========================================================================
+
+    function isChatParticipantData(data) {
+      return isAuthenticated()
+          && !isAdmin()
+          && data != null
+          && (
+               request.auth.uid == data.get('patientId', '')
+            || request.auth.uid == data.get('doctorId', '')
+             );
+    }
+
+    function matchesCommittedBooking(bookingId, chatId, patientId, doctorId, expectedStatus) {
+      return existsAfter(/databases/$(database)/documents/consultation_bookings/$(bookingId))
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(bookingId)).data.get('patientId', '') == patientId
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(bookingId)).data.get('doctorId', '') == doctorId
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(bookingId)).data.get('chatId', '') == chatId
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(bookingId)).data.get('status', '') == expectedStatus;
+    }
+
+    function isValidClientChatCreate(chatId) {
+      let allowedUnbookedKeys = [
+        'chatId', 'patientId', 'patientName', 'patientPhoto',
+        'doctorId', 'doctorName', 'doctorPhoto', 'doctorSpecialty',
+        'lastMessage', 'lastMessageTime', 'lastMessageLocalTime',
+        'lastSenderRole', 'lastSenderId', 'lastSenderName', 'lastMessageId',
+        'senderSessionId', 'unreadCountDoctor', 'unreadCountPatient',
+        'hasInitialBotReplied', 'createdAt', 'updatedAt'
+      ];
+      let allowedBookingCreateKeys = allowedUnbookedKeys.concat([
+        'bookingId', 'startAt', 'endAt', 'startAtMillis', 'endAtMillis',
+        'dateKey', 'startMinutes', 'endMinutes', 'durationMinutes',
+        'status', 'bookingStatus'
+      ]);
+      let data = request.resource.data;
+      let patientId = data.get('patientId', '');
+      let doctorId = data.get('doctorId', '');
+      let hasBookingFields = isBookingBoundChat(data);
+
+      return isAuthenticated()
+          && !isAdmin()
+          && isNonEmptyString(patientId)
+          && isNonEmptyString(doctorId)
+          && patientId == request.auth.uid
+          && patientId != doctorId
+          && exists(/databases/$(database)/documents/doctors/$(doctorId))
+          && isVerifiedActiveDoctorDoc(get(/databases/$(database)/documents/doctors/$(doctorId)).data)
+          && (!data.keys().hasAny(['chatId']) || data.chatId == chatId)
+          && !data.keys().hasAny(['callSession'])
+          && (
+               (!hasBookingFields && data.keys().hasOnly(allowedUnbookedKeys))
+            || (
+                 hasBookingFields
+              && data.keys().hasOnly(allowedBookingCreateKeys)
+              && isNonEmptyString(data.get('bookingId', ''))
+              && isValidBookingWindowTimestamps(data)
+              && data.get('durationMinutes', 0) == 30
+              && data.get('status', '') == 'confirmed'
+              && data.get('bookingStatus', '') == 'confirmed'
+              && matchesCommittedBooking(data.bookingId, chatId, patientId, doctorId, 'confirmed')
+               )
+             )
+          && (!data.keys().hasAny(['patientName']) || data.get('patientName', null) is string)
+          && (!data.keys().hasAny(['patientPhoto']) || data.get('patientPhoto', null) is string)
+          && (!data.keys().hasAny(['doctorName']) || data.get('doctorName', null) is string)
+          && (!data.keys().hasAny(['doctorPhoto']) || data.get('doctorPhoto', null) is string)
+          && (!data.keys().hasAny(['doctorSpecialty']) || data.get('doctorSpecialty', null) is string)
+          && (!data.keys().hasAny(['lastMessage']) || data.get('lastMessage', null) is string)
+          && (!data.keys().hasAny(['lastMessageTime']) || data.get('lastMessageTime', null) is timestamp)
+          && (!data.keys().hasAny(['lastMessageLocalTime']) || data.get('lastMessageLocalTime', null) is int)
+          && (!data.keys().hasAny(['lastSenderName']) || data.get('lastSenderName', null) is string)
+          && (!data.keys().hasAny(['lastMessageId']) || isNonEmptyString(data.get('lastMessageId', '')))
+          && (!data.keys().hasAny(['senderSessionId']) || isNonEmptyString(data.get('senderSessionId', '')))
+          && (!data.keys().hasAny(['createdAt']) || data.get('createdAt', null) is timestamp)
+          && (!data.keys().hasAny(['updatedAt']) || data.get('updatedAt', null) is timestamp)
+          && (!data.keys().hasAny(['lastSenderRole']) || data.lastSenderRole in ['', 'patient'])
+          && (!data.keys().hasAny(['lastSenderId']) || data.lastSenderId == '' || data.lastSenderId == request.auth.uid)
+          && (!data.keys().hasAny(['lastMessage']) || data.lastMessage == '' || data.get('lastSenderRole', '') == 'patient')
+          && data.get('unreadCountPatient', 0) == 0
+          && (data.get('unreadCountDoctor', 0) is int && data.get('unreadCountDoctor', 0) >= 0 && data.get('unreadCountDoctor', 0) <= 1)
+          && (!data.keys().hasAny(['hasInitialBotReplied']) || data.hasInitialBotReplied == false);
+    }
+
+    function isValidChatSummaryUpdate(changedKeys) {
+      let data = request.resource.data;
+      let isPatient = request.auth.uid == resource.data.get('patientId', '');
+      let isDoctor = request.auth.uid == resource.data.get('doctorId', '');
+      let status = getEffectiveChatStatus(resource.data);
+      return (
+               !isBookingBoundChat(resource.data)
+            || (
+                 isConfirmedChatBookingStatus(status)
+              && isValidBookingWindowTimestamps(resource.data)
+              && request.time >= resource.data.startAt
+              && request.time < resource.data.endAt
+               )
+             )
+          && data.get('lastMessage', null) is string
+          && isNonEmptyString(data.get('lastMessageId', ''))
+          && (
+               isPatient
+                 ? (
+                     changedKeys.hasOnly([
+                       'lastMessage', 'lastMessageTime', 'lastMessageLocalTime',
+                       'lastSenderRole', 'lastSenderId', 'lastSenderName', 'lastMessageId',
+                       'senderSessionId', 'unreadCountDoctor', 'patientName', 'patientPhoto',
+                       'updatedAt'
+                     ])
+                  && data.get('lastSenderRole', '') == 'patient'
+                  && data.get('lastSenderId', '') == request.auth.uid
+                  && (!changedKeys.hasAny(['unreadCountDoctor']) || data.get('unreadCountDoctor', -1) == resource.data.get('unreadCountDoctor', 0) + 1)
+                   )
+                 : (
+                     isDoctor
+                  && changedKeys.hasOnly([
+                       'lastMessage', 'lastMessageTime', 'lastMessageLocalTime',
+                       'lastSenderRole', 'lastSenderId', 'lastSenderName', 'lastMessageId',
+                       'senderSessionId', 'unreadCountPatient', 'doctorName', 'doctorPhoto',
+                       'doctorSpecialty', 'updatedAt'
+                     ])
+                  && data.get('lastSenderRole', '') == 'doctor'
+                  && data.get('lastSenderId', '') == request.auth.uid
+                  && (!changedKeys.hasAny(['unreadCountPatient']) || data.get('unreadCountPatient', -1) == resource.data.get('unreadCountPatient', 0) + 1)
+                   )
+             );
+    }
+
+    function isValidChatReadOrProfileUpdate(changedKeys) {
+      let data = request.resource.data;
+      let isPatient = request.auth.uid == resource.data.get('patientId', '');
+      let isDoctor = request.auth.uid == resource.data.get('doctorId', '');
+      let status = getEffectiveChatStatus(resource.data);
+      return !(status in [
+               'Dibatalkan', 'dibatalkan', 'cancelled', 'canceled',
+               'Ditolak', 'ditolak', 'rejected'
+             ])
+          && (
+               isPatient
+                 ? (
+                     (changedKeys.hasOnly(['unreadCountPatient', 'lastSenderRole', 'updatedAt'])
+                      && changedKeys.hasAny(['unreadCountPatient', 'lastSenderRole'])
+                      && data.get('lastSenderRole', '') == 'patient_read'
+                      && data.get('unreadCountPatient', -1) == 0)
+                  || (changedKeys.size() > 0
+                      && changedKeys.hasOnly(['patientName', 'patientPhoto', 'hasInitialBotReplied', 'updatedAt'])
+                      && (!changedKeys.hasAny(['hasInitialBotReplied']) || data.get('hasInitialBotReplied', false) == true))
+                   )
+                 : (
+                     isDoctor
+                  && (
+                       (changedKeys.hasOnly(['unreadCountDoctor', 'lastSenderRole', 'updatedAt'])
+                        && changedKeys.hasAny(['unreadCountDoctor', 'lastSenderRole'])
+                        && data.get('lastSenderRole', '') == 'doctor_read'
+                        && data.get('unreadCountDoctor', -1) == 0)
+                    || (changedKeys.size() > 0
+                        && changedKeys.hasOnly(['doctorName', 'doctorPhoto', 'doctorSpecialty', 'updatedAt']))
+                     )
+                   )
+             );
+    }
+
+    function dispatchChatBookingSyncUpdate(chatId) {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let data = request.resource.data;
+      let isPatient = request.auth.uid == resource.data.get('patientId', '');
+      let isDoctor = request.auth.uid == resource.data.get('doctorId', '');
+      let oldStatus = getEffectiveChatStatus(resource.data);
+      let newBookingId = data.get('bookingId', '');
+      let newStatus = data.get('status', '');
+      let isRebind = changedKeys.hasAny(['startAt', 'endAt']);
+      return isChatParticipantData(resource.data)
+          && changedKeys.hasAny(['bookingId', 'bookingStatus', 'status'])
+          && !changedKeys.hasAny(['patientId', 'doctorId', 'chatId', 'createdAt', 'callSession', 'lastMessageId'])
+          && isNonEmptyString(newBookingId)
+          && newStatus == data.get('bookingStatus', '')
+          && (
+               (
+                 isRebind
+              && isPatient
+              && changedKeys.hasOnly([
+                   'bookingId', 'bookingStatus', 'status', 'updatedAt',
+                   'startAt', 'endAt', 'startAtMillis', 'endAtMillis',
+                   'dateKey', 'startMinutes', 'endMinutes', 'durationMinutes',
+                   'patientName', 'patientPhoto', 'doctorName', 'doctorPhoto', 'doctorSpecialty'
+                 ])
+              && isValidBookingWindowTimestamps(data)
+              && data.get('durationMinutes', 0) == 30
+              && newStatus == 'confirmed'
+              && (
+                   !isBookingBoundChat(resource.data)
+                || oldStatus in ['Dibatalkan', 'dibatalkan', 'cancelled', 'canceled', 'Ditolak', 'ditolak', 'rejected', 'Selesai', 'selesai', 'completed']
+                || (resource.data.get('endAt', null) is timestamp && request.time >= resource.data.endAt)
+                 )
+               )
+            || (
+                 !isRebind
+              && changedKeys.hasOnly(['bookingId', 'status', 'bookingStatus', 'updatedAt'])
+              && (!isNonEmptyString(resource.data.get('bookingId', '')) || newBookingId == resource.data.get('bookingId', ''))
+              && (
+                   (isPatient && newStatus in ['Dibatalkan', 'dibatalkan', 'cancelled', 'canceled'])
+                || (newStatus == 'in_progress'
+                    && oldStatus in ['confirmed', 'Diterima', 'diterima', 'accepted', 'booked']
+                    && isValidBookingWindowTimestamps(resource.data)
+                    && request.time >= resource.data.startAt
+                    && request.time < resource.data.endAt)
+                || (newStatus in ['completed', 'Selesai', 'selesai']
+                    && isConfirmedChatBookingStatus(oldStatus)
+                    && isValidBookingWindowTimestamps(resource.data)
+                    && request.time >= resource.data.endAt)
+                || (isDoctor && newStatus in ['confirmed', 'Diterima', 'diterima', 'accepted', 'booked', 'Dibatalkan', 'dibatalkan', 'cancelled', 'canceled', 'Ditolak', 'ditolak', 'rejected', 'Selesai', 'selesai', 'completed'])
+                 )
+               )
+             )
+          && existsAfter(/databases/$(database)/documents/consultation_bookings/$(newBookingId))
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(newBookingId)).data.get('patientId', '') == resource.data.get('patientId', '')
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(newBookingId)).data.get('doctorId', '') == resource.data.get('doctorId', '')
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(newBookingId)).data.get('chatId', '') == chatId
+          && getAfter(/databases/$(database)/documents/consultation_bookings/$(newBookingId)).data.get('status', '') == newStatus;
+    }
+
+    function isParentChatParticipant(chatId) {
+      return isAuthenticated()
+          && !isAdmin()
+          && exists(/databases/$(database)/documents/chats/$(chatId))
+          && isChatParticipantData(get(/databases/$(database)/documents/chats/$(chatId)).data);
+    }
+
+    function isValidMessageCreatePayload(data, parentChat) {
+      let allowedMsgKeys = [
+        'id', 'senderId', 'senderRole', 'senderName', 'message',
+        'attachmentType', 'imagePath', 'timestamp', 'localTimestamp',
+        'clientTime', 'isRead'
+      ];
+      return data.keys().hasOnly(allowedMsgKeys)
+          && data.keys().hasAll(['id', 'senderId', 'senderRole', 'senderName', 'message'])
+          && isNonEmptyString(data.id)
+          && data.senderId == request.auth.uid
+          && isNonEmptyString(data.senderName)
+          && data.message is string
+          && (
+               isNonEmptyString(data.message)
+            || isNonEmptyString(data.get('imagePath', ''))
+            || isNonEmptyString(data.get('attachmentType', ''))
+             )
+          && (
+               (data.senderRole == 'patient' && request.auth.uid == parentChat.get('patientId', ''))
+            || (data.senderRole == 'doctor' && request.auth.uid == parentChat.get('doctorId', ''))
+             )
+          && (!data.keys().hasAny(['attachmentType']) || data.attachmentType == null || isNonEmptyString(data.attachmentType))
+          && (!data.keys().hasAny(['imagePath']) || data.imagePath == null || isNonEmptyString(data.imagePath))
+          && (!data.keys().hasAny(['timestamp']) || data.timestamp is timestamp)
+          && (!data.keys().hasAny(['localTimestamp']) || data.localTimestamp is int)
+          && (!data.keys().hasAny(['clientTime']) || isNonEmptyString(data.clientTime))
+          && (!data.keys().hasAny(['isRead']) || data.isRead == false);
+    }
+
+    function isValidMessageUpdatePayload(parentChat) {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let senderId = resource.data.get('senderId', '');
+      return !isCancelledBookingStatus(getEffectiveChatStatus(parentChat))
+          && changedKeys.hasOnly(['isRead'])
+          && request.resource.data.get('isRead', null) is bool
+          && isNonEmptyString(senderId)
+          && request.auth.uid != senderId
+          && (
+               (request.auth.uid == parentChat.get('patientId', '') && senderId == parentChat.get('doctorId', ''))
+            || (request.auth.uid == parentChat.get('doctorId', '') && senderId == parentChat.get('patientId', ''))
+             );
+    }
+
+    function dispatchChatUpdate(chatId) {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return isChatParticipantData(resource.data)
+          && !changedKeys.hasAny(['patientId', 'doctorId', 'chatId', 'createdAt', 'callSession'])
+          && (
+               changedKeys.hasAny(['bookingId', 'bookingStatus', 'status'])
+                 ? dispatchChatBookingSyncUpdate(chatId)
+                 : (
+                     changedKeys.hasAny(['lastMessageId'])
+                       ? isValidChatSummaryUpdate(changedKeys)
+                       : isValidChatReadOrProfileUpdate(changedKeys)
+                   )
+             );
+    }
+
+    match /chats/{chatId} {
+      allow read: if resource != null
+                  && isChatParticipantData(resource.data)
+                  && !isCancelledBookingStatus(getEffectiveChatStatus(resource.data));
+      allow create: if isValidClientChatCreate(chatId);
+      allow update: if resource != null && dispatchChatUpdate(chatId);
+      allow delete: if false;
+
       match /messages/{messageId} {
-        // Baca pesan: user yang login
-        allow read: if isAuthenticated();
-        
-        // Kirim pesan: senderId harus sama dengan UID user yang login
-        // Ini mencegah user mengirim pesan atas nama orang lain
-        allow create: if isAuthenticated() && 
-          request.resource.data.get('senderId', '') == request.auth.uid;
-        
-        // Update (mark as read, dll): user yang login
-        allow update: if isAuthenticated();
-        
-        // Hapus: tidak diizinkan
+        allow read: if isParentChatParticipant(chatId)
+                    && !isCancelledBookingStatus(
+                         getEffectiveChatStatus(
+                           get(/databases/$(database)/documents/chats/$(chatId)).data
+                         )
+                       );
+        allow create: if isParentChatParticipant(chatId)
+                      && isChatSessionActiveForWrite(
+                           get(/databases/$(database)/documents/chats/$(chatId)).data
+                         )
+                      && isValidMessageCreatePayload(
+                           request.resource.data,
+                           get(/databases/$(database)/documents/chats/$(chatId)).data
+                         );
+        allow update: if resource != null
+                      && isParentChatParticipant(chatId)
+                      && isValidMessageUpdatePayload(
+                           get(/databases/$(database)/documents/chats/$(chatId)).data
+                         );
         allow delete: if false;
       }
+
+      match /{subcol}/{docId} {
+        allow read, write: if false;
+      }
     }
 
-    // =============================================
-    // VIDEO CALLS (WEBRTC SIGNALING SEPERTI WHATSAPP)
-    // Sinyal panggilan real-time antara dokter dan pasien
-    // =============================================
+    // =========================================================================
+    // E. VIDEO CALLS (/video_calls/{callId}) & CALL LOCKS (/call_locks/{lockId})
+    // =========================================================================
+
+    function isValidVideoCallReader(data) {
+      return isAuthenticated()
+          && !isAdmin()
+          && data.get('createdByServer', false) == true
+          && (
+               request.auth.uid == data.get('patientId', '')
+            || request.auth.uid == data.get('doctorId', '')
+            || request.auth.uid == data.get('callerId', '')
+            || request.auth.uid == data.get('receiverId', '')
+             );
+    }
+
     match /video_calls/{callId} {
-      // Baca dan buat/update sinyal panggilan (offer, answer, candidates, status)
-      allow read, write: if true;
+      allow read: if resource != null && isValidVideoCallReader(resource.data);
+      allow create, update, delete: if false;
+    }
+
+    match /call_locks/{lockId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // F. ARTICLES MANAGEMENT (/articles/{articleId})
+    // =========================================================================
+
+    function hasExactArticleKeys(data) {
+      return data.keys().hasOnly([
+               'title', 'category', 'summary', 'content', 'imageUrl',
+               'readDuration', 'status', 'authorName', 'authorUid',
+               'dateFormatted', 'createdAt', 'publishedAt', 'updatedAt'
+             ])
+          && data.keys().hasAll([
+               'title', 'category', 'summary', 'content', 'imageUrl',
+               'readDuration', 'status', 'authorName', 'authorUid',
+               'dateFormatted', 'createdAt', 'publishedAt', 'updatedAt'
+             ]);
+    }
+
+    function isValidArticleSchema(data) {
+      return hasExactArticleKeys(data)
+          && isNonEmptyString(data.title)
+          && isNonEmptyString(data.category)
+          && isNonEmptyString(data.summary)
+          && isNonEmptyString(data.content)
+          && (data.imageUrl == null || isNonEmptyString(data.imageUrl))
+          && data.readDuration is int
+          && data.readDuration > 0
+          && data.status in ['draft', 'published', 'archived']
+          && isNonEmptyString(data.authorName)
+          && isNonEmptyString(data.authorUid)
+          && isNonEmptyString(data.dateFormatted)
+          && data.createdAt is timestamp
+          && (data.publishedAt == null || data.publishedAt is timestamp)
+          && data.updatedAt is timestamp;
+    }
+
+    function isValidArticleCreate(data) {
+      return data.status in ['draft', 'published']
+          && data.authorUid == request.auth.uid
+          && data.updatedAt >= data.createdAt
+          && (
+               (data.status == 'draft' && data.publishedAt == null)
+            || (data.status == 'published' && data.publishedAt is timestamp)
+             );
+    }
+
+    function isValidArticleStatusTransition(oldStatus, newStatus) {
+      return (oldStatus == 'draft' && newStatus in ['draft', 'published'])
+          || (oldStatus == 'published' && newStatus in ['published', 'archived', 'draft'])
+          || (oldStatus == 'archived' && newStatus in ['archived', 'draft']);
+    }
+
+    function isValidArticleUpdate(oldData, newData) {
+      return isValidArticleStatusTransition(oldData.status, newData.status)
+          && newData.createdAt == oldData.createdAt
+          && newData.authorUid == oldData.authorUid
+          && newData.authorName == oldData.authorName
+          && newData.updatedAt >= oldData.createdAt
+          && (
+               (oldData.publishedAt != null && newData.publishedAt == oldData.publishedAt)
+            || (oldData.publishedAt == null && newData.status == 'draft' && newData.publishedAt == null)
+            || (oldData.publishedAt == null && newData.status == 'published' && newData.publishedAt is timestamp)
+             )
+          && (
+               (oldData.publishedAt == null && newData.status == 'published')
+            || newData.dateFormatted == oldData.dateFormatted
+             );
+    }
+
+    match /articles/{articleId} {
+      allow read: if isNonAnonymousUser()
+                  && (
+                       (resource != null && resource.data.get('status', '') == 'published')
+                    || isAdmin()
+                     );
+
+      allow create: if isAdmin()
+                    && isValidArticleSchema(request.resource.data)
+                    && isValidArticleCreate(request.resource.data);
+
+      allow update: if isAdmin()
+                    && isValidArticleSchema(request.resource.data)
+                    && isValidArticleUpdate(resource.data, request.resource.data);
+
+      allow delete: if isAdmin()
+                    && resource != null
+                    && resource.data.get('status', '') == 'archived';
+    }
+
+    // =========================================================================
+    // DEFAULT-DENY FALLBACK UNTUK SELURUH KOLEKSI LAIN
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

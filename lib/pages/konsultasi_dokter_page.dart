@@ -13,8 +13,8 @@ import 'package:heartcare/services/theme_service.dart';
 
 import '../services/profile_service.dart';
 import '../services/user_profile_service.dart';
-import '../services/profile_service.dart';
 import '../services/chat_service.dart';
+import '../services/booking_service.dart';
 import '../services/doctor_service.dart';
 import '../services/notification_service.dart';
 import '../services/call_service.dart';
@@ -46,12 +46,15 @@ class KonsultasiDokterPage extends StatefulWidget {
   final String doctorSpecialty;
   final String? doctorId;
   final String? chatId;
+  final String? bookingId;
   final bool isDoctorView;
   final String? patientName;
   final String? patientPhoto;
   final String? patientId;
   final ScreeningData? initialScreeningData;
   final HeartRiskResult? initialRiskResult;
+  final ChatService? chatService;
+  final DateTime Function()? nowProvider;
 
   const KonsultasiDokterPage({
     super.key,
@@ -60,12 +63,15 @@ class KonsultasiDokterPage extends StatefulWidget {
     this.doctorSpecialty = 'Spesialis Jantung',
     this.doctorId,
     this.chatId,
+    this.bookingId,
     this.isDoctorView = false,
     this.patientName,
     this.patientPhoto,
     this.patientId,
     this.initialScreeningData,
     this.initialRiskResult,
+    this.chatService,
+    this.nowProvider,
   });
 
   @override
@@ -85,9 +91,115 @@ class _KonsultasiDokterPageState extends State<KonsultasiDokterPage> {
   final List<ChatMessage> _optimisticMessages = [];
   String selectedReminder = "1 hari sebelumnya";
   StreamSubscription? _doctorStatusSub;
+  StreamSubscription<ChatRoom?>? _chatRoomSub;
+  Stream<List<ChatMessage>>? _messagesStream;
+  String? _messagesStreamChatId;
+  String? _watchedRoomChatId;
+  int _lastAutoScrolledMessageCount = 0;
+  Timer? _sessionBoundaryTimer;
+  Timer? _botReplyTimer;
+  ChatRoom? _currentRoom;
   bool _isDoctorOnline = true;
   final ImagePicker _picker = ImagePicker();
   String? _resolvedPatientPhoto;
+
+  ChatService get _chatService => widget.chatService ?? ChatService.instance;
+  DateTime get _currentNow => widget.nowProvider?.call() ?? DateTime.now();
+
+  Stream<List<ChatMessage>> _ensureMessagesStream(String chatId) {
+    final cleanId = chatId.trim();
+    if (cleanId.isEmpty) return const Stream.empty();
+    if (_messagesStream != null && _messagesStreamChatId == cleanId) {
+      return _messagesStream!;
+    }
+    _messagesStreamChatId = cleanId;
+    _messagesStream = _chatService.getMessagesStream(cleanId);
+    return _messagesStream!;
+  }
+
+  static bool _hasRoomMetadataChanged(ChatRoom? prev, ChatRoom? next) {
+    if (identical(prev, next)) return false;
+    if (prev == null || next == null) return prev != next;
+    return prev.id != next.id ||
+        prev.bookingId != next.bookingId ||
+        prev.status != next.status ||
+        prev.startAt != next.startAt ||
+        prev.endAt != next.endAt ||
+        prev.patientId != next.patientId ||
+        prev.doctorId != next.doctorId ||
+        prev.patientName != next.patientName ||
+        prev.patientPhoto != next.patientPhoto ||
+        prev.lastMessage != next.lastMessage ||
+        prev.lastSenderRole != next.lastSenderRole ||
+        prev.unreadCountDoctor != next.unreadCountDoctor ||
+        prev.unreadCountPatient != next.unreadCountPatient;
+  }
+
+  ChatSessionValidationResult _evaluateSessionValidation() {
+    final chatId = (_activeChatId ?? widget.chatId ?? '').trim();
+    if (chatId.isEmpty) {
+      return const ChatSessionValidationResult(
+        state: ChatSessionAccessState.unrestricted,
+        canRead: true,
+        canSend: true,
+        reason: '',
+      );
+    }
+    return _chatService.validateChatSessionAccess(
+      chatId: chatId,
+      room: _currentRoom ?? _chatService.getRoomById(chatId),
+      senderRole: widget.isDoctorView ? 'doctor' : 'patient',
+      patientId: widget.patientId,
+      doctorId: widget.doctorId,
+      bookingId: widget.bookingId,
+      now: _currentNow,
+    );
+  }
+
+  void _watchCurrentChatRoom({bool force = false}) {
+    final chatId = (_activeChatId ?? '').trim();
+    if (chatId.isEmpty) return;
+    if (!force && _watchedRoomChatId == chatId && _chatRoomSub != null) {
+      return;
+    }
+
+    _chatRoomSub?.cancel();
+    _watchedRoomChatId = chatId;
+    _chatRoomSub = _chatService.watchChatRoom(chatId).listen((room) {
+      if (!mounted) return;
+      if (_hasRoomMetadataChanged(_currentRoom, room)) {
+        setState(() {
+          _currentRoom = room;
+        });
+      }
+      _scheduleSessionBoundaryTimer(_evaluateSessionValidation());
+    }, onError: (_) {});
+
+    _scheduleSessionBoundaryTimer(_evaluateSessionValidation());
+  }
+
+  void _scheduleSessionBoundaryTimer(ChatSessionValidationResult validation) {
+    _sessionBoundaryTimer?.cancel();
+    if (widget.nowProvider != null) return;
+
+    final now = DateTime.now();
+    DateTime? nextBoundary;
+    if (validation.startAt != null && now.isBefore(validation.startAt!)) {
+      nextBoundary = validation.startAt;
+    } else if (validation.endAt != null && now.isBefore(validation.endAt!)) {
+      nextBoundary = validation.endAt;
+    }
+    if (nextBoundary == null) return;
+
+    final wait = nextBoundary.difference(now) + const Duration(seconds: 1);
+    if (wait <= Duration.zero || wait > const Duration(hours: 24)) return;
+
+    _sessionBoundaryTimer = Timer(wait, () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleSessionBoundaryTimer(_evaluateSessionValidation());
+    });
+  }
 
   @override
   void initState() {
@@ -100,33 +212,10 @@ if (widget.isDoctorView &&
 }
 
 // Mengatur role pengguna dari versi Valent
-ChatService.instance.setActiveRole(
+_chatService.setActiveRole(
   widget.isDoctorView ? 'doctor' : 'patient',
 );
 
-// Mengatur ruang chat aktif dari versi HEAD
-ChatNotificationService.instance.setActiveChatRoom(
-  doctorName: widget.doctorName,
-  isDoctorView: widget.isDoctorView,
-  patientId: widget.patientId,
-  patientName: widget.patientName,
-  chatId: widget.chatId,
-);
-
-ChatNotificationService.instance.markAsRead(
-  widget.doctorName,
-  viewerRole: widget.isDoctorView
-      ? ChatSenderRole.doctor
-      : ChatSenderRole.patient,
-  patientId: widget.patientId,
-  patientName: widget.patientName,
-  doctorId: widget.doctorId,
-  chatId: widget.chatId,
-);
-
-    ChatNotificationService.instance.currentActiveDoctorRoom =
-        widget.doctorName;
-    ChatNotificationService.instance.markAsRead(widget.doctorName);
     _patientPhoto = widget.patientPhoto;
     _patientName = widget.patientName;
 
@@ -172,21 +261,81 @@ ChatNotificationService.instance.markAsRead(
                     .toLowerCase()
               : 'patient_user');
       final doctorId = widget.doctorId ?? widget.doctorName;
-      _activeChatId = ChatService.instance.computeChatId(
+      _activeChatId = _chatService.computeChatId(
         patientId: patientId,
         doctorId: doctorId,
       );
     }
+
+    // Mengatur ruang chat aktif dengan chatId deterministik yang sudah terkomputasi
+    ChatNotificationService.instance.setActiveChatRoom(
+      doctorName: widget.doctorName,
+      isDoctorView: widget.isDoctorView,
+      patientId: widget.patientId,
+      patientName: _patientName ?? widget.patientName,
+      chatId: _activeChatId,
+    );
+
+    ChatNotificationService.instance.markAsRead(
+      widget.doctorName,
+      viewerRole: widget.isDoctorView
+          ? ChatSenderRole.doctor
+          : ChatSenderRole.patient,
+      patientId: widget.patientId,
+      patientName: _patientName ?? widget.patientName,
+      doctorId: widget.doctorId,
+      chatId: _activeChatId,
+    );
+    ChatNotificationService.instance.currentActiveDoctorRoom =
+        widget.doctorName;
+    _currentRoom = _chatService.getRoomById(_activeChatId);
+    if (_activeChatId != null && _activeChatId!.isNotEmpty) {
+      _ensureMessagesStream(_activeChatId!);
+    }
     _isLoadingChat = false;
+    _watchCurrentChatRoom();
     _initChat();
   }
 
+  @override
+  void didUpdateWidget(covariant KonsultasiDokterPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final chatChanged = widget.chatId != oldWidget.chatId ||
+        widget.chatService != oldWidget.chatService;
+    if (chatChanged) {
+      final nextChatId = (widget.chatId ?? _activeChatId ?? '').trim();
+      _activeChatId = nextChatId.isNotEmpty ? nextChatId : _activeChatId;
+      _messagesStream = null;
+      _messagesStreamChatId = null;
+      _lastAutoScrolledMessageCount = 0;
+      if (_activeChatId != null && _activeChatId!.isNotEmpty) {
+        _ensureMessagesStream(_activeChatId!);
+        _watchCurrentChatRoom(force: true);
+      }
+    }
+  }
+
   Future<void> _loadPatientPhotoIfAvailable() async {
-    final room = ChatService.instance.getRoomById(widget.chatId);
+    final room = _chatService.getRoomById(_activeChatId ?? widget.chatId);
     if (room != null && room.patientPhoto.isNotEmpty) {
       if (mounted) {
         setState(() {
           _resolvedPatientPhoto = room.patientPhoto;
+        });
+      }
+      return;
+    }
+
+    final bookingPhoto = BookingService.instance
+        .getBookingForChat(
+          (_activeChatId ?? widget.chatId ?? '').trim(),
+          bookingId: widget.bookingId,
+        )
+        ?.patientPhoto;
+    if (bookingPhoto != null && bookingPhoto.isNotEmpty) {
+      if (mounted) {
+        setState(() {
+          _resolvedPatientPhoto = bookingPhoto;
         });
       }
       return;
@@ -214,7 +363,7 @@ ChatNotificationService.instance.markAsRead(
     try {
       if (widget.chatId != null && widget.chatId!.isNotEmpty) {
         _activeChatId = widget.chatId;
-        final cached = ChatService.instance.getCachedRooms();
+        final cached = _chatService.getCachedRooms();
         for (final r in cached) {
           if (r.id == widget.chatId) {
             if ((_patientPhoto == null || _patientPhoto!.isEmpty) &&
@@ -225,12 +374,17 @@ ChatNotificationService.instance.markAsRead(
                 r.patientName.isNotEmpty) {
               _patientName = r.patientName;
             }
+            _currentRoom ??= r;
             break;
           }
         }
+        final fetched = await _chatService.fetchChatRoom(widget.chatId!);
+        if (fetched != null && mounted) {
+          _currentRoom = fetched;
+        }
       } else {
         final profile = UserProfileService.instance.currentProfile;
-        final resolvedId = await ChatService.instance
+        final resolvedId = await _chatService
             .getOrCreateChatRoom(
               doctorName: widget.doctorName,
               doctorPhoto: widget.doctorPhoto,
@@ -252,10 +406,15 @@ ChatNotificationService.instance.markAsRead(
               onTimeout: () => _activeChatId ?? 'chat_patient_doctor',
             );
         _activeChatId = resolvedId;
+        _currentRoom =
+            _chatService.getRoomById(resolvedId) ??
+            await _chatService.fetchChatRoom(resolvedId);
       }
 
-      if (_activeChatId != null) {
-        ChatService.instance
+      if (_activeChatId != null && _activeChatId!.isNotEmpty) {
+        _ensureMessagesStream(_activeChatId!);
+        _watchCurrentChatRoom();
+        _chatService
             .markMessagesAsRead(
               _activeChatId!,
               widget.isDoctorView ? 'doctor' : 'patient',
@@ -266,10 +425,11 @@ ChatNotificationService.instance.markAsRead(
       debugPrint('[KonsultasiDokterPage] _initChat error: $e');
     } finally {
       if (mounted) {
-        setState(() {
-          _isLoadingChat = false;
-        });
-        _scrollToBottom();
+        if (_isLoadingChat) {
+          setState(() {
+            _isLoadingChat = false;
+          });
+        }
       }
     }
   }
@@ -279,20 +439,22 @@ ChatNotificationService.instance.markAsRead(
 
     final docId = widget.doctorId;
     if (docId != null && docId.isNotEmpty) {
-      _doctorStatusSub = FirebaseFirestore.instance
-          .collection('users')
-          .doc(docId)
-          .snapshots()
-          .listen((snap) {
-            if (snap.exists && snap.data() != null) {
-              final isOnline = snap.data()!['isOnline'] as bool? ?? true;
-              if (mounted && _isDoctorOnline != isOnline) {
-                setState(() {
-                  _isDoctorOnline = isOnline;
-                });
+      try {
+        _doctorStatusSub = FirebaseFirestore.instance
+            .collection('doctors')
+            .doc(docId)
+            .snapshots()
+            .listen((snap) {
+              if (snap.exists && snap.data() != null) {
+                final isOnline = snap.data()!['isOnline'] as bool? ?? true;
+                if (mounted && _isDoctorOnline != isOnline) {
+                  setState(() {
+                    _isDoctorOnline = isOnline;
+                  });
+                }
               }
-            }
-          }, onError: (_) {});
+            }, onError: (_) {});
+      } catch (_) {}
     }
   }
 
@@ -300,6 +462,13 @@ ChatNotificationService.instance.markAsRead(
   void dispose() {
     ChatNotificationService.instance.currentActiveDoctorRoom = null;
     _doctorStatusSub?.cancel();
+    _chatRoomSub?.cancel();
+    _chatRoomSub = null;
+    _watchedRoomChatId = null;
+    _messagesStream = null;
+    _messagesStreamChatId = null;
+    _sessionBoundaryTimer?.cancel();
+    _botReplyTimer?.cancel();
     messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -327,7 +496,7 @@ ChatNotificationService.instance.markAsRead(
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
+      if (mounted && _scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
           duration: const Duration(milliseconds: 250),
@@ -341,13 +510,37 @@ ChatNotificationService.instance.markAsRead(
     final text = messageController.text.trim();
     if (text.isEmpty) return;
 
-    messageController.clear();
-
     if (_activeChatId == null) {
       await _initChat();
     }
 
     if (_activeChatId == null) return;
+
+    final isSendingDoctor = widget.isDoctorView;
+    final senderRole = isSendingDoctor ? 'doctor' : 'patient';
+
+    final sessionCheck = await _chatService.fetchAndValidateChatSessionAccess(
+      chatId: _activeChatId!,
+      bookingId: widget.bookingId,
+      senderRole: senderRole,
+      patientId: widget.patientId,
+      doctorId: widget.doctorId,
+      now: _currentNow,
+    );
+    if (!sessionCheck.canSend) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(sessionCheck.reason),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
+    messageController.clear();
 
     String resolvedPatientName = widget.patientName ?? 'Pasien';
     UserProfileData? profile;
@@ -357,8 +550,6 @@ ChatNotificationService.instance.markAsRead(
         resolvedPatientName = profile.nama;
       }
     } catch (_) {}
-    final isSendingDoctor = widget.isDoctorView;
-    final senderRole = isSendingDoctor ? 'doctor' : 'patient';
     final senderName = isSendingDoctor
         ? widget.doctorName
         : resolvedPatientName;
@@ -366,7 +557,7 @@ ChatNotificationService.instance.markAsRead(
     // Periksa apakah ini adalah pesan pertama pasien kepada dokter tersebut
     bool isFirstChatWithDoctor = false;
     if (!isSendingDoctor) {
-      final alreadyReplied = await ChatService.instance.hasInitialBotReplied(
+      final alreadyReplied = await _chatService.hasInitialBotReplied(
         chatId: _activeChatId!,
         patientId: widget.patientId,
         doctorId: widget.doctorId,
@@ -375,7 +566,7 @@ ChatNotificationService.instance.markAsRead(
       if (!alreadyReplied) {
         isFirstChatWithDoctor = true;
         // Tandai langsung agar pesan balasan berikutnya tidak memicu balasan bot lagi
-        await ChatService.instance.markInitialBotReplied(
+        await _chatService.markInitialBotReplied(
           chatId: _activeChatId!,
           patientId: widget.patientId,
           doctorId: widget.doctorId,
@@ -384,7 +575,7 @@ ChatNotificationService.instance.markAsRead(
       }
     }
 
-    final now = DateTime.now();
+    final now = _currentNow;
     final timeStr =
         "${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}";
 
@@ -404,7 +595,7 @@ ChatNotificationService.instance.markAsRead(
     });
     _scrollToBottom();
 
-    final success = await ChatService.instance.sendMessage(
+    final success = await _chatService.sendMessage(
       chatId: _activeChatId!,
       message: text,
       senderRole: senderRole,
@@ -424,17 +615,21 @@ ChatNotificationService.instance.markAsRead(
               : ProfileService.instance.currentImagePath),
       doctorId: widget.doctorId,
       doctorName: widget.doctorName,
+      bookingId: widget.bookingId,
+      nowOverride: _currentNow,
     );
 
-    // Pesan bot sambutan otomatis HANYA terkirim jika pasien pertama kali chat dokter tersebut.
-    // Balasan beruntun berikutnya tidak akan memicu pesan bot berulang.
+    // Pesan bot sambutan otomatis HANYA terkirim jika pasien pertama kali chat dokter tersebut
+    // dan sesi chat masih dalam rentang aktif.
     if (!isSendingDoctor && isFirstChatWithDoctor) {
-      Future.delayed(const Duration(milliseconds: 2500), () async {
-        if (_activeChatId == null) return;
+      _botReplyTimer?.cancel();
+      _botReplyTimer = Timer(const Duration(milliseconds: 2500), () async {
+        if (!mounted || _activeChatId == null) return;
+        if (!_evaluateSessionValidation().canSend) return;
         final replyText = ChatNotificationService.instance.getClinicalReply(
           text,
         );
-        await ChatService.instance.sendMessage(
+        await _chatService.sendMessage(
           chatId: _activeChatId!,
           message: replyText,
           senderRole: 'doctor',
@@ -443,11 +638,18 @@ ChatNotificationService.instance.markAsRead(
           patientName: resolvedPatientName,
           doctorId: widget.doctorId,
           doctorName: widget.doctorName,
+          bookingId: widget.bookingId,
+          nowOverride: _currentNow,
         );
       });
     }
 
     if (!success && mounted) {
+      if (!_evaluateSessionValidation().canSend) {
+        setState(() {
+          _optimisticMessages.removeWhere((m) => m.id == optMsg.id);
+        });
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -522,6 +724,17 @@ ChatNotificationService.instance.markAsRead(
   }
 
   void _showAttachmentOptions() {
+    final sessionCheck = _evaluateSessionValidation();
+    if (!sessionCheck.canSend) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(sessionCheck.reason),
+          backgroundColor: const Color(0xFFDC2626),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final isDark = ThemeService.isDarkMode;
     showModalBottomSheet(
       context: context,
@@ -1076,8 +1289,29 @@ ChatNotificationService.instance.markAsRead(
 
     if (_activeChatId == null) return;
 
-    final profile = UserProfileService.instance.currentProfile;
     final senderRole = widget.isDoctorView ? 'doctor' : 'patient';
+    final sessionCheck = await _chatService.fetchAndValidateChatSessionAccess(
+      chatId: _activeChatId!,
+      bookingId: widget.bookingId,
+      senderRole: senderRole,
+      patientId: widget.patientId,
+      doctorId: widget.doctorId,
+      now: _currentNow,
+    );
+    if (!sessionCheck.canSend) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(sessionCheck.reason),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
+    final profile = UserProfileService.instance.currentProfile;
     final senderName = widget.isDoctorView
         ? widget.doctorName
         : (widget.patientName ??
@@ -1092,7 +1326,7 @@ ChatNotificationService.instance.markAsRead(
     final displayMessage = message ?? "📎 Lampiran: $title";
     final effectiveType = attachmentType ?? title;
 
-    final now = DateTime.now();
+    final now = _currentNow;
     final timeStr =
         "${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}";
 
@@ -1114,7 +1348,7 @@ ChatNotificationService.instance.markAsRead(
     });
     _scrollToBottom();
 
-    await ChatService.instance.sendMessage(
+    await _chatService.sendMessage(
       chatId: _activeChatId!,
       message: displayMessage,
       senderRole: senderRole,
@@ -1134,6 +1368,8 @@ ChatNotificationService.instance.markAsRead(
               : ProfileService.instance.currentImagePath),
       doctorId: widget.doctorId,
       doctorName: widget.doctorName,
+      bookingId: widget.bookingId,
+      nowOverride: _currentNow,
     );
 
     _scrollToBottom();
@@ -1673,6 +1909,19 @@ ChatNotificationService.instance.markAsRead(
   }
 
   Future<void> _pickAndSendImage(ImageSource source) async {
+    final sessionCheck = _evaluateSessionValidation();
+    if (!sessionCheck.canSend) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(sessionCheck.reason),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
     try {
       final XFile? file = await _picker.pickImage(
         source: source,
@@ -2030,14 +2279,35 @@ ChatNotificationService.instance.markAsRead(
 
     if (_activeChatId == null) return;
 
-    final profile = UserProfileService.instance.currentProfile;
     final senderRole = widget.isDoctorView ? 'doctor' : 'patient';
+    final sessionCheck = await _chatService.fetchAndValidateChatSessionAccess(
+      chatId: _activeChatId!,
+      bookingId: widget.bookingId,
+      senderRole: senderRole,
+      patientId: widget.patientId,
+      doctorId: widget.doctorId,
+      now: _currentNow,
+    );
+    if (!sessionCheck.canSend) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(sessionCheck.reason),
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
+    final profile = UserProfileService.instance.currentProfile;
     final senderName = widget.isDoctorView
         ? widget.doctorName
         : (widget.patientName ??
               (profile.nama.isNotEmpty ? profile.nama : 'Pasien HeartCare'));
 
-    final now = DateTime.now();
+    final now = _currentNow;
     final timeStr =
         "${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}";
 
@@ -2063,7 +2333,7 @@ ChatNotificationService.instance.markAsRead(
     });
     _scrollToBottom();
 
-    final success = await ChatService.instance.sendMessage(
+    final success = await _chatService.sendMessage(
       chatId: _activeChatId!,
       message: displayMessage,
       senderRole: senderRole,
@@ -2083,7 +2353,15 @@ ChatNotificationService.instance.markAsRead(
               : ProfileService.instance.currentImagePath),
       doctorId: widget.doctorId,
       doctorName: widget.doctorName,
+      bookingId: widget.bookingId,
+      nowOverride: _currentNow,
     );
+
+    if (!success && mounted && !_evaluateSessionValidation().canSend) {
+      setState(() {
+        _optimisticMessages.removeWhere((m) => m.id == optMsg.id);
+      });
+    }
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2290,29 +2568,33 @@ ChatNotificationService.instance.markAsRead(
                         ),
 
                         // TOMBOL VIDEO CALL (HEADER)
-                        Container(
-                          margin: const EdgeInsets.only(right: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0284C7)
-                                .withValues(alpha: isDark ? 0.22 : 0.10),
-                            shape: BoxShape.circle,
-                          ),
-                          child: IconButton(
-                            onPressed: _openVideoCall,
-                            tooltip: "Mulai Video Call Langsung",
-                            icon: const Icon(
-                              Icons.videocam_rounded,
-                              size: 22,
-                              color: Color(0xFF0284C7),
+                        if (CallService.videoCallUiEnabled)
+                          Container(
+                            margin: const EdgeInsets.only(right: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0284C7)
+                                  .withValues(alpha: isDark ? 0.22 : 0.10),
+                              shape: BoxShape.circle,
+                            ),
+                            child: IconButton(
+                              onPressed: _openVideoCall,
+                              tooltip: "Mulai Video Call Langsung",
+                              icon: const Icon(
+                                Icons.videocam_rounded,
+                                size: 22,
+                                color: Color(0xFF0284C7),
+                              ),
                             ),
                           ),
-                        ),
 
                         // TOMBOL PUSAT NOTIFIKASI CHAT
                         AnimatedBuilder(
                           animation: ChatNotificationService.instance,
                           builder: (context, _) {
-                            final authUser = FirebaseAuth.instance.currentUser;
+                            User? authUser;
+                            try {
+                              authUser = FirebaseAuth.instance.currentUser;
+                            } catch (_) {}
                             final isDoctor = widget.isDoctorView;
                             final String? docId =
                                 widget.doctorId ??
@@ -2501,20 +2783,64 @@ ChatNotificationService.instance.markAsRead(
                   // AREA CHAT INTERAKTIF
                   // ==================================================
                   Expanded(
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: StreamBuilder<List<ChatMessage>>(
-                            initialData: _activeChatId != null
-                                ? ChatService.instance.getCachedMessages(
-                                    _activeChatId!,
-                                  )
-                                : [],
-                            stream: _activeChatId != null
-                                ? ChatService.instance.getMessagesStream(
-                                    _activeChatId!,
-                                  )
-                                : const Stream.empty(),
+                    child: Builder(
+                      builder: (context) {
+                        final sessionValidation = _evaluateSessionValidation();
+                        if (sessionValidation.state ==
+                            ChatSessionAccessState.unauthorized) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 48,
+                                    color: isDark
+                                        ? const Color(0xFFF87171)
+                                        : const Color(0xFFDC2626),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'Akses Ruang Chat Ditolak',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    sessionValidation.reason,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: isDark
+                                          ? const Color(0xFF94A3B8)
+                                          : const Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        return Column(
+                          children: [
+                            Expanded(
+                              child: StreamBuilder<List<ChatMessage>>(
+                                initialData: _activeChatId != null
+                                    ? _chatService.getCachedMessages(
+                                        _activeChatId!,
+                                      )
+                                    : [],
+                                stream: _activeChatId != null
+                                    ? _ensureMessagesStream(_activeChatId!)
+                                    : const Stream.empty(),
                             builder: (context, snapshot) {
                               if (_isLoadingChat &&
                                   _optimisticMessages.isEmpty &&
@@ -2546,11 +2872,20 @@ ChatNotificationService.instance.markAsRead(
                                 (a, b) => a.timestamp.compareTo(b.timestamp),
                               );
 
-                              if (messages.isNotEmpty) {
+                              if (messages.isNotEmpty &&
+                                  messages.length !=
+                                      _lastAutoScrolledMessageCount) {
+                                _lastAutoScrolledMessageCount = messages.length;
                                 WidgetsBinding.instance.addPostFrameCallback((
                                   _,
                                 ) {
-                                  _scrollToBottom();
+                                  if (!mounted ||
+                                      !_scrollController.hasClients) {
+                                    return;
+                                  }
+                                  _scrollController.jumpTo(
+                                    _scrollController.position.maxScrollExtent,
+                                  );
                                 });
                               }
 
@@ -2672,6 +3007,57 @@ ChatNotificationService.instance.markAsRead(
                         ),
 
                         // ==================================================
+                        // BANNER STATUS SESI KONSULTASI (READ-ONLY)
+                        // ==================================================
+                        if (sessionValidation.isReadOnly)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF1E293B)
+                                  : const Color(0xFFFEF3C7),
+                              border: Border(
+                                top: BorderSide(
+                                  color: isDark
+                                      ? const Color(0xFF334155)
+                                      : const Color(0xFFFDE68A),
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  sessionValidation.state ==
+                                          ChatSessionAccessState.notStarted
+                                      ? Icons.schedule_rounded
+                                      : Icons.lock_clock_rounded,
+                                  size: 16,
+                                  color: isDark
+                                      ? const Color(0xFFFBBF24)
+                                      : const Color(0xFF92400E),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    sessionValidation.reason,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: isDark
+                                          ? const Color(0xFFFDE68A)
+                                          : const Color(0xFF78350F),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                        // ==================================================
                         // INPUT PESAN
                         // ==================================================
                         Container(
@@ -2715,8 +3101,11 @@ ChatNotificationService.instance.markAsRead(
                                   ),
                                   child: TextField(
                                     controller: messageController,
+                                    enabled: sessionValidation.canSend,
                                     textInputAction: TextInputAction.send,
-                                    onSubmitted: (_) => _sendMessage(),
+                                    onSubmitted: sessionValidation.canSend
+                                        ? (_) => _sendMessage()
+                                        : null,
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       color: isDark
@@ -2724,12 +3113,18 @@ ChatNotificationService.instance.markAsRead(
                                           : const Color(0xFF0F172A),
                                     ),
                                     decoration: InputDecoration(
-                                      hintText: widget.isDoctorView
-                                          ? "Ketik balasan sebagai dokter..."
-                                          : ((!widget.isDoctorView &&
-                                                    !_isDoctorOnline)
-                                                ? "Tinggalkan pesan untuk dokter..."
-                                                : "Ketik pesan sebagai pasien..."),
+                                      hintText: !sessionValidation.canSend
+                                          ? (sessionValidation.state ==
+                                                    ChatSessionAccessState
+                                                        .notStarted
+                                                ? "Sesi konsultasi belum dimulai"
+                                                : "Chat hanya-baca (sesi berakhir)")
+                                          : (widget.isDoctorView
+                                                ? "Ketik balasan sebagai dokter..."
+                                                : ((!widget.isDoctorView &&
+                                                          !_isDoctorOnline)
+                                                      ? "Tinggalkan pesan untuk dokter..."
+                                                      : "Ketik pesan sebagai pasien...")),
                                       hintStyle: TextStyle(
                                         fontSize: 13.5,
                                         color: isDark
@@ -2743,15 +3138,19 @@ ChatNotificationService.instance.markAsRead(
                                             vertical: 12,
                                           ),
                                       prefixIcon: GestureDetector(
-                                        onTap: _showAttachmentOptions,
+                                        onTap: sessionValidation.canSend
+                                            ? _showAttachmentOptions
+                                            : null,
                                         child: Tooltip(
                                           message: "Menu Lampiran Medis",
                                           child: Icon(
                                             Icons.add_circle_outline_rounded,
                                             size: 22,
-                                            color: isDark
-                                                ? const Color(0xFF38BDF8)
-                                                : const Color(0xFF0284C7),
+                                            color: sessionValidation.canSend
+                                                ? (isDark
+                                                      ? const Color(0xFF38BDF8)
+                                                      : const Color(0xFF0284C7))
+                                                : const Color(0xFF94A3B8),
                                           ),
                                         ),
                                       ),
@@ -2759,11 +3158,14 @@ ChatNotificationService.instance.markAsRead(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           GestureDetector(
-                                            onTap: () => _pickAndSendImage(
-                                              ImageSource.gallery,
-                                            ),
+                                            onTap: sessionValidation.canSend
+                                                ? () => _pickAndSendImage(
+                                                    ImageSource.gallery,
+                                                  )
+                                                : null,
                                             child: Tooltip(
-                                              message: "Kirim Foto dari Galeri (Hasil Lab / EKG)",
+                                              message:
+                                                  "Kirim Foto dari Galeri (Hasil Lab / EKG)",
                                               child: Padding(
                                                 padding:
                                                     const EdgeInsets.symmetric(
@@ -2772,17 +3174,25 @@ ChatNotificationService.instance.markAsRead(
                                                 child: Icon(
                                                   Icons.photo_library_outlined,
                                                   size: 21,
-                                                  color: isDark
-                                                      ? const Color(0xFF94A3B8)
-                                                      : const Color(0xFF0284C7),
+                                                  color: sessionValidation.canSend
+                                                      ? (isDark
+                                                            ? const Color(
+                                                                0xFF94A3B8,
+                                                              )
+                                                            : const Color(
+                                                                0xFF0284C7,
+                                                              ))
+                                                      : const Color(0xFF94A3B8),
                                                 ),
                                               ),
                                             ),
                                           ),
                                           GestureDetector(
-                                            onTap: () => _pickAndSendImage(
-                                              ImageSource.camera,
-                                            ),
+                                            onTap: sessionValidation.canSend
+                                                ? () => _pickAndSendImage(
+                                                    ImageSource.camera,
+                                                  )
+                                                : null,
                                             child: Tooltip(
                                               message:
                                                   "Ambil Foto dengan Kamera",
@@ -2794,9 +3204,15 @@ ChatNotificationService.instance.markAsRead(
                                                 child: Icon(
                                                   Icons.camera_alt_outlined,
                                                   size: 21,
-                                                  color: isDark
-                                                      ? const Color(0xFF94A3B8)
-                                                      : const Color(0xFF0284C7),
+                                                  color: sessionValidation.canSend
+                                                      ? (isDark
+                                                            ? const Color(
+                                                                0xFF94A3B8,
+                                                              )
+                                                            : const Color(
+                                                                0xFF0284C7,
+                                                              ))
+                                                      : const Color(0xFF94A3B8),
                                                 ),
                                               ),
                                             ),
@@ -2814,27 +3230,37 @@ ChatNotificationService.instance.markAsRead(
                                 width: 44,
                                 height: 44,
                                 decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF0EA5E9),
-                                      Color(0xFF0284C7),
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
+                                  gradient: sessionValidation.canSend
+                                      ? const LinearGradient(
+                                          colors: [
+                                            Color(0xFF0EA5E9),
+                                            Color(0xFF0284C7),
+                                          ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        )
+                                      : const LinearGradient(
+                                          colors: [
+                                            Color(0xFF94A3B8),
+                                            Color(0xFF64748B),
+                                          ],
+                                        ),
                                   shape: BoxShape.circle,
                                   boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF0284C7)
-                                          .withValues(alpha: 0.35),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 3),
-                                    ),
+                                    if (sessionValidation.canSend)
+                                      BoxShadow(
+                                        color: const Color(0xFF0284C7)
+                                            .withValues(alpha: 0.35),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 3),
+                                      ),
                                   ],
                                 ),
                                 child: IconButton(
                                   padding: EdgeInsets.zero,
-                                  onPressed: _sendMessage,
+                                  onPressed: sessionValidation.canSend
+                                      ? _sendMessage
+                                      : null,
                                   icon: const Icon(
                                     Icons.send_rounded,
                                     size: 20,
@@ -2846,6 +3272,8 @@ ChatNotificationService.instance.markAsRead(
                           ),
                         ),
                       ],
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -3752,42 +4180,43 @@ ChatNotificationService.instance.markAsRead(
                       ),
                     ),
 
-                    const SizedBox(height: 8),
-
                     // TOMBOL MULAI VIDEO CALL LANGSUNG
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 38,
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _openVideoCall();
-                          },
-                          icon: const Icon(
-                            Icons.videocam_rounded,
-                            size: 18,
-                            color: Colors.white,
-                          ),
-                          label: const Text(
-                            "Mulai Video Call Dokter Sekarang",
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                    if (CallService.videoCallUiEnabled) ...[
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 38,
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              _openVideoCall();
+                            },
+                            icon: const Icon(
+                              Icons.videocam_rounded,
+                              size: 18,
                               color: Colors.white,
                             ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0284C7),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                            label: const Text(
+                              "Mulai Video Call Dokter Sekarang",
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF0284C7),
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
 
                     const SizedBox(height: 8),
 

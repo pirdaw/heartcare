@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'booking_service.dart';
 import 'doctor_service.dart';
 import 'notification_service.dart';
 import 'call_service.dart';
@@ -116,6 +117,39 @@ class ChatMessage {
   }
 }
 
+enum ChatSessionAccessState {
+  active,
+  notStarted,
+  ended,
+  cancelled,
+  unauthorized,
+  unrestricted,
+}
+
+class ChatSessionValidationResult {
+  final ChatSessionAccessState state;
+  final bool canRead;
+  final bool canSend;
+  final String reason;
+  final DateTime? startAt;
+  final DateTime? endAt;
+  final String? bookingId;
+  final String? status;
+
+  const ChatSessionValidationResult({
+    required this.state,
+    required this.canRead,
+    required this.canSend,
+    required this.reason,
+    this.startAt,
+    this.endAt,
+    this.bookingId,
+    this.status,
+  });
+
+  bool get isReadOnly => canRead && !canSend;
+}
+
 class ChatRoom {
   final String id;
   final String patientId;
@@ -131,6 +165,10 @@ class ChatRoom {
   final int unreadCountDoctor;
   final int unreadCountPatient;
   final DateTime updatedAt;
+  final String? bookingId;
+  final DateTime? startAt;
+  final DateTime? endAt;
+  final String? status;
 
   ChatRoom({
     required this.id,
@@ -147,7 +185,58 @@ class ChatRoom {
     required this.unreadCountDoctor,
     required this.unreadCountPatient,
     required this.updatedAt,
+    this.bookingId,
+    this.startAt,
+    this.endAt,
+    this.status,
   });
+
+  bool get hasBookingSession =>
+      (bookingId != null && bookingId!.trim().isNotEmpty) ||
+      startAt != null ||
+      endAt != null;
+
+  ChatRoom copyWith({
+    String? id,
+    String? patientId,
+    String? patientName,
+    String? patientPhoto,
+    String? doctorId,
+    String? doctorName,
+    String? doctorPhoto,
+    String? doctorSpecialty,
+    String? lastMessage,
+    DateTime? lastMessageTime,
+    String? lastSenderRole,
+    int? unreadCountDoctor,
+    int? unreadCountPatient,
+    DateTime? updatedAt,
+    String? bookingId,
+    DateTime? startAt,
+    DateTime? endAt,
+    String? status,
+  }) {
+    return ChatRoom(
+      id: id ?? this.id,
+      patientId: patientId ?? this.patientId,
+      patientName: patientName ?? this.patientName,
+      patientPhoto: patientPhoto ?? this.patientPhoto,
+      doctorId: doctorId ?? this.doctorId,
+      doctorName: doctorName ?? this.doctorName,
+      doctorPhoto: doctorPhoto ?? this.doctorPhoto,
+      doctorSpecialty: doctorSpecialty ?? this.doctorSpecialty,
+      lastMessage: lastMessage ?? this.lastMessage,
+      lastMessageTime: lastMessageTime ?? this.lastMessageTime,
+      lastSenderRole: lastSenderRole ?? this.lastSenderRole,
+      unreadCountDoctor: unreadCountDoctor ?? this.unreadCountDoctor,
+      unreadCountPatient: unreadCountPatient ?? this.unreadCountPatient,
+      updatedAt: updatedAt ?? this.updatedAt,
+      bookingId: bookingId ?? this.bookingId,
+      startAt: startAt ?? this.startAt,
+      endAt: endAt ?? this.endAt,
+      status: status ?? this.status,
+    );
+  }
 
   String get lastMessageTimeFormatted {
     final h = lastMessageTime.hour.toString().padLeft(2, '0');
@@ -172,11 +261,23 @@ class ChatRoom {
       updated = (data['updatedAt'] as Timestamp).toDate();
     }
 
-    int unreadDoctor = (data['unreadCountDoctor'] as num?)?.toInt() ?? 0;
+    int unreadDoctor = (data['unreadCountDoctor'] is num)
+        ? (data['unreadCountDoctor'] as num).toInt()
+        : 0;
     final lastSender = (data['lastSenderRole'] as String? ?? '').toLowerCase();
     if (unreadDoctor <= 0 && lastSender == 'patient') {
       unreadDoctor = 1;
     }
+
+    final rawBookingId = (data['bookingId'] as String?)?.trim();
+    final parsedStartAt = BookingService.parseDateTimeValue(
+      data['startAt'] ?? data['startAtMillis'],
+    );
+    final parsedEndAt = BookingService.parseDateTimeValue(
+      data['endAt'] ?? data['endAtMillis'],
+    );
+    final rawStatus =
+        (data['bookingStatus'] as String? ?? data['status'] as String?)?.trim();
 
     return ChatRoom(
       id: doc.id,
@@ -191,8 +292,16 @@ class ChatRoom {
       lastMessageTime: lastTime,
       lastSenderRole: data['lastSenderRole'] ?? '',
       unreadCountDoctor: unreadDoctor,
-      unreadCountPatient: (data['unreadCountPatient'] as num?)?.toInt() ?? 0,
+      unreadCountPatient: (data['unreadCountPatient'] is num)
+          ? (data['unreadCountPatient'] as num).toInt()
+          : 0,
       updatedAt: updated,
+      bookingId: (rawBookingId != null && rawBookingId.isNotEmpty)
+          ? rawBookingId
+          : null,
+      startAt: parsedStartAt,
+      endAt: parsedEndAt,
+      status: (rawStatus != null && rawStatus.isNotEmpty) ? rawStatus : null,
     );
   }
 
@@ -205,6 +314,16 @@ class ChatRoom {
     if (unreadDoctor <= 0 && lastSender == 'patient') {
       unreadDoctor = 1;
     }
+
+    final rawBookingId = (json['bookingId'] as String?)?.trim();
+    final parsedStartAt = BookingService.parseDateTimeValue(
+      json['startAt'] ?? json['startAtMillis'],
+    );
+    final parsedEndAt = BookingService.parseDateTimeValue(
+      json['endAt'] ?? json['endAtMillis'],
+    );
+    final rawStatus =
+        (json['bookingStatus'] as String? ?? json['status'] as String?)?.trim();
 
     return ChatRoom(
       id: json['id'] as String? ?? json['chatId'] as String? ?? '',
@@ -224,6 +343,12 @@ class ChatRoom {
       unreadCountDoctor: unreadDoctor,
       unreadCountPatient: (json['unreadCountPatient'] as num?)?.toInt() ?? 0,
       updatedAt: DateTime.fromMillisecondsSinceEpoch(lastTimeMillis.toInt()),
+      bookingId: (rawBookingId != null && rawBookingId.isNotEmpty)
+          ? rawBookingId
+          : null,
+      startAt: parsedStartAt,
+      endAt: parsedEndAt,
+      status: (rawStatus != null && rawStatus.isNotEmpty) ? rawStatus : null,
     );
   }
 
@@ -243,6 +368,10 @@ class ChatRoom {
       'lastSenderRole': lastSenderRole,
       'unreadCountDoctor': unreadCountDoctor,
       'unreadCountPatient': unreadCountPatient,
+      if (bookingId != null && bookingId!.isNotEmpty) 'bookingId': bookingId,
+      if (startAt != null) 'startAtMillis': startAt!.millisecondsSinceEpoch,
+      if (endAt != null) 'endAtMillis': endAt!.millisecondsSinceEpoch,
+      if (status != null && status!.isNotEmpty) 'status': status,
     };
   }
 }
@@ -251,9 +380,14 @@ class ChatService {
   ChatService._({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
+    BookingService? bookingService,
+    DateTime Function()? nowProvider,
     bool autoInit = true,
   }) : _firestoreOverride = firestore,
-       _authOverride = auth {
+       _authOverride = auth,
+       _bookingServiceOverride = bookingService,
+       // ignore: prefer_initializing_formals
+       _nowProvider = nowProvider {
     if (autoInit) {
       _loadCache();
       initGlobalChatNotificationListener();
@@ -265,19 +399,33 @@ class ChatService {
   factory ChatService.forTesting({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
+    BookingService? bookingService,
+    DateTime Function()? nowProvider,
     bool autoInit = false,
   }) {
-    return ChatService._(firestore: firestore, auth: auth, autoInit: autoInit);
+    return ChatService._(
+      firestore: firestore,
+      auth: auth,
+      bookingService: bookingService,
+      nowProvider: nowProvider,
+      autoInit: autoInit,
+    );
   }
 
   static final ChatService instance = ChatService._();
+  static int _messageSeq = 0;
 
   final FirebaseFirestore? _firestoreOverride;
   final FirebaseAuth? _authOverride;
+  final BookingService? _bookingServiceOverride;
+  final DateTime Function()? _nowProvider;
 
   FirebaseFirestore get _firestore =>
       _firestoreOverride ?? FirebaseFirestore.instance;
   FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
+  BookingService get _bookingService =>
+      _bookingServiceOverride ?? BookingService.instance;
+  DateTime get _now => _nowProvider?.call() ?? DateTime.now();
 
   // In-memory instant message cache
   final Map<String, List<ChatMessage>> _localMessages = {};
@@ -286,6 +434,332 @@ class ChatService {
   ChatRoom? getRoomById(String? chatId) {
     if (chatId == null || chatId.isEmpty) return null;
     return _localRooms[chatId];
+  }
+
+  static String _firstNonEmpty(List<String?> values) {
+    for (final value in values) {
+      final clean = (value ?? '').trim();
+      if (clean.isNotEmpty) return clean;
+    }
+    return '';
+  }
+
+  static String _resolveSessionStatus({
+    required DoctorBooking? booking,
+    required ChatRoom? room,
+  }) {
+    final bookingStatus = (booking?.status ?? '').trim();
+    final roomStatus = (room?.status ?? '').trim();
+    if (booking != null &&
+        room != null &&
+        (room.bookingId ?? '').trim().isNotEmpty &&
+        booking.id != room.bookingId!.trim()) {
+      return bookingStatus;
+    }
+    if (bookingStatus.isNotEmpty &&
+        BookingService.isTerminalStatus(bookingStatus)) {
+      return bookingStatus;
+    }
+    if (roomStatus.isNotEmpty && BookingService.isTerminalStatus(roomStatus)) {
+      return roomStatus;
+    }
+    return bookingStatus.isNotEmpty ? bookingStatus : roomStatus;
+  }
+
+  /// Mengambil metadata ruang chat terbaru dari Firestore (atau cache lokal jika offline).
+  Future<ChatRoom?> fetchChatRoom(String chatId) async {
+    final cleanId = chatId.trim();
+    if (cleanId.isEmpty) return null;
+    try {
+      final snap = await _firestore.collection('chats').doc(cleanId).get();
+      if (snap.exists) {
+        final room = ChatRoom.fromFirestore(snap);
+        _localRooms[cleanId] = room;
+        _saveRoomToLocal(room);
+        return room;
+      }
+    } catch (e) {
+      debugPrint('[ChatService] fetchChatRoom error: $e');
+    }
+    return _localRooms[cleanId];
+  }
+
+  /// Memantau perubahan metadata ruang chat (termasuk startAt, endAt, status) secara real-time.
+  Stream<ChatRoom?> watchChatRoom(String chatId) async* {
+    final cleanId = chatId.trim();
+    if (cleanId.isEmpty) {
+      yield null;
+      return;
+    }
+    if (_localRooms.containsKey(cleanId)) {
+      yield _localRooms[cleanId];
+    }
+    try {
+      await for (final snap
+          in _firestore.collection('chats').doc(cleanId).snapshots()) {
+        if (!snap.exists) {
+          yield _localRooms[cleanId];
+        } else {
+          final room = ChatRoom.fromFirestore(snap);
+          _localRooms[cleanId] = room;
+          _saveRoomToLocal(room);
+          yield room;
+        }
+      }
+    } catch (e) {
+      debugPrint('[ChatService] watchChatRoom error: $e');
+      yield _localRooms[cleanId];
+    }
+  }
+
+  /// Memvalidasi hak akses peserta dan jendela waktu [startAt, endAt) sesi chat.
+  ChatSessionValidationResult validateChatSessionAccess({
+    required String chatId,
+    ChatRoom? room,
+    DoctorBooking? booking,
+    String? actingUserId,
+    String? senderRole,
+    String? patientId,
+    String? doctorId,
+    String? bookingId,
+    DateTime? now,
+  }) {
+    final effectiveRoom = room ?? _localRooms[chatId];
+    final effectiveBooking =
+        booking ??
+        _bookingService.getBookingForChat(
+          chatId,
+          bookingId: bookingId ?? effectiveRoom?.bookingId,
+        );
+
+    final resolvedPatientId = _firstNonEmpty([
+      effectiveBooking?.patientId,
+      effectiveRoom?.patientId,
+      patientId,
+    ]);
+    final resolvedDoctorId = _firstNonEmpty([
+      effectiveBooking?.doctorId,
+      effectiveRoom?.doctorId,
+      doctorId,
+    ]);
+    final effectiveBookingId = _firstNonEmpty([
+      effectiveBooking?.id,
+      effectiveRoom?.bookingId,
+      bookingId,
+    ]);
+
+    String authUid = (actingUserId ?? '').trim();
+    if (authUid.isEmpty) {
+      try {
+        authUid = (_auth.currentUser?.uid ?? '').trim();
+      } catch (_) {}
+    }
+
+    if (resolvedPatientId.isNotEmpty &&
+        resolvedDoctorId.isNotEmpty &&
+        resolvedPatientId == resolvedDoctorId) {
+      return ChatSessionValidationResult(
+        state: ChatSessionAccessState.unauthorized,
+        canRead: false,
+        canSend: false,
+        reason: 'Peserta ruang chat tidak valid (patientId == doctorId).',
+        bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+      );
+    }
+
+    if (authUid.isNotEmpty) {
+      final hasParticipants =
+          resolvedPatientId.isNotEmpty || resolvedDoctorId.isNotEmpty;
+      if (hasParticipants &&
+          !ChatNotificationService.canAccessChatParticipants(
+            userId: authUid,
+            patientId: resolvedPatientId,
+            doctorId: resolvedDoctorId,
+            chatId: chatId,
+          )) {
+        return ChatSessionValidationResult(
+          state: ChatSessionAccessState.unauthorized,
+          canRead: false,
+          canSend: false,
+          reason:
+              'Akses ditolak: hanya pasien dan dokter terkait booking yang boleh mengakses ruang chat ini.',
+          bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        );
+      }
+
+      final cleanRole = (senderRole ?? '').trim().toLowerCase();
+      if (cleanRole == 'patient' &&
+          resolvedPatientId.isNotEmpty &&
+          authUid != resolvedPatientId) {
+        return ChatSessionValidationResult(
+          state: ChatSessionAccessState.unauthorized,
+          canRead: false,
+          canSend: false,
+          reason:
+              'Akses ditolak: identitas akun tidak sesuai dengan pasien booking.',
+          bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        );
+      }
+      if (cleanRole == 'doctor' &&
+          resolvedDoctorId.isNotEmpty &&
+          authUid != resolvedDoctorId) {
+        return ChatSessionValidationResult(
+          state: ChatSessionAccessState.unauthorized,
+          canRead: false,
+          canSend: false,
+          reason:
+              'Akses ditolak: identitas akun tidak sesuai dengan dokter booking.',
+          bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        );
+      }
+    }
+
+    final resolvedStatus = _resolveSessionStatus(
+      booking: effectiveBooking,
+      room: effectiveRoom,
+    );
+
+    final DateTime? effectiveStart =
+        effectiveBooking?.startAt ??
+        (effectiveBooking != null
+            ? BookingService.computeSlotDateTime(
+                effectiveBooking.dateKey,
+                effectiveBooking.startMinutes,
+              )
+            : null) ??
+        effectiveRoom?.startAt;
+
+    // Durasi sesi konsultasi tepat 30 menit terhitung dari startAt jadwal (tidak bergeser bila terlambat)
+    final DateTime? effectiveEnd = effectiveStart != null
+        ? effectiveStart.add(
+            const Duration(minutes: BookingService.requiredDurationMinutes),
+          )
+        : (effectiveBooking?.endAt ?? effectiveRoom?.endAt);
+
+    final bool hasSessionScope =
+        effectiveBooking != null ||
+        (effectiveRoom?.hasBookingSession ?? false) ||
+        effectiveStart != null ||
+        effectiveEnd != null ||
+        resolvedStatus.isNotEmpty;
+
+    if (!hasSessionScope) {
+      return const ChatSessionValidationResult(
+        state: ChatSessionAccessState.unrestricted,
+        canRead: true,
+        canSend: true,
+        reason: '',
+      );
+    }
+
+    if (BookingService.isCancelledStatus(resolvedStatus) ||
+        resolvedStatus.toLowerCase() == 'ditolak' ||
+        resolvedStatus.toLowerCase() == 'rejected') {
+      return ChatSessionValidationResult(
+        state: ChatSessionAccessState.cancelled,
+        canRead: true,
+        canSend: false,
+        reason:
+            'Booking konsultasi telah dibatalkan. Ruang chat bersifat hanya-baca.',
+        startAt: effectiveStart,
+        endAt: effectiveEnd,
+        bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        status: resolvedStatus,
+      );
+    }
+
+    final lowerStatus = resolvedStatus.trim().toLowerCase();
+    if (lowerStatus == 'selesai' || lowerStatus == 'completed') {
+      return ChatSessionValidationResult(
+        state: ChatSessionAccessState.ended,
+        canRead: true,
+        canSend: false,
+        reason:
+            'Sesi konsultasi telah selesai. Anda masih dapat membaca riwayat chat.',
+        startAt: effectiveStart,
+        endAt: effectiveEnd,
+        bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        status: resolvedStatus,
+      );
+    }
+
+    if (resolvedStatus.isNotEmpty &&
+        !BookingService.isConfirmedChatStatus(resolvedStatus)) {
+      return ChatSessionValidationResult(
+        state: ChatSessionAccessState.notStarted,
+        canRead: true,
+        canSend: false,
+        reason:
+            'Sesi chat hanya aktif untuk booking yang sudah terkonfirmasi.',
+        startAt: effectiveStart,
+        endAt: effectiveEnd,
+        bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        status: resolvedStatus,
+      );
+    }
+
+    final currentTime = now ?? _now;
+    if (effectiveStart != null && currentTime.isBefore(effectiveStart)) {
+      return ChatSessionValidationResult(
+        state: ChatSessionAccessState.notStarted,
+        canRead: true,
+        canSend: false,
+        reason:
+            'Sesi konsultasi belum dimulai. Pesan hanya dapat dikirim pada jadwal konsultasi.',
+        startAt: effectiveStart,
+        endAt: effectiveEnd,
+        bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        status: resolvedStatus.isEmpty ? 'confirmed' : resolvedStatus,
+      );
+    }
+
+    if (effectiveEnd != null && !currentTime.isBefore(effectiveEnd)) {
+      return ChatSessionValidationResult(
+        state: ChatSessionAccessState.ended,
+        canRead: true,
+        canSend: false,
+        reason:
+            'Sesi konsultasi 30 menit telah berakhir. Ruang chat sekarang hanya-baca.',
+        startAt: effectiveStart,
+        endAt: effectiveEnd,
+        bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+        status: resolvedStatus.isEmpty ? 'confirmed' : resolvedStatus,
+      );
+    }
+
+    return ChatSessionValidationResult(
+      state: ChatSessionAccessState.active,
+      canRead: true,
+      canSend: true,
+      reason: '',
+      startAt: effectiveStart,
+      endAt: effectiveEnd,
+      bookingId: effectiveBookingId.isEmpty ? null : effectiveBookingId,
+      status: resolvedStatus.isEmpty ? 'confirmed' : resolvedStatus,
+    );
+  }
+
+  /// Memuat metadata chat room dari Firestore bila belum ada di cache lalu memvalidasi akses sesi.
+  Future<ChatSessionValidationResult> fetchAndValidateChatSessionAccess({
+    required String chatId,
+    String? actingUserId,
+    String? senderRole,
+    String? patientId,
+    String? doctorId,
+    String? bookingId,
+    DateTime? now,
+  }) async {
+    final room = await fetchChatRoom(chatId) ?? _localRooms[chatId];
+    return validateChatSessionAccess(
+      chatId: chatId,
+      room: room,
+      actingUserId: actingUserId,
+      senderRole: senderRole,
+      patientId: patientId,
+      doctorId: doctorId,
+      bookingId: bookingId,
+      now: now,
+    );
   }
 
   static const String _prefPrefixMessages = 'chat_messages_v2_';
@@ -422,9 +896,9 @@ class ChatService {
         continue;
       }
 
-      // Pantau sinyal panggilan masuk ganda via chats
+      // Pantau sinyal panggilan masuk ganda via chats hanya jika UI video call diaktifkan
       final callSession = data['callSession'] as Map<String, dynamic>?;
-      if (callSession != null) {
+      if (callSession != null && CallService.videoCallUiEnabled) {
         CallService.instance.handleIncomingCallFromChat(callSession, doc.id);
       }
 
@@ -646,11 +1120,36 @@ class ChatService {
             ? currentUser!.displayName!
             : 'Pasien HeartCare');
 
-    final now = DateTime.now();
+    final now = _now;
     final timeStr =
         "${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}";
 
-    // Simpan ke local cache ruangan langsung
+    final existingCachedRoom = _localRooms[chatId];
+    final linkedBooking = _bookingService.getBookingForChat(chatId);
+    final resolvedStartAt =
+        linkedBooking?.startAt ??
+        (linkedBooking != null
+            ? BookingService.computeSlotDateTime(
+                linkedBooking.dateKey,
+                linkedBooking.startMinutes,
+              )
+            : null) ??
+        existingCachedRoom?.startAt;
+    final resolvedEndAt =
+        linkedBooking?.endAt ??
+        (resolvedStartAt != null
+            ? resolvedStartAt.add(
+                const Duration(minutes: BookingService.requiredDurationMinutes),
+              )
+            : existingCachedRoom?.endAt);
+    final resolvedBookingId =
+        linkedBooking?.id ?? existingCachedRoom?.bookingId;
+    final resolvedStatus =
+        (linkedBooking?.status.isNotEmpty == true
+            ? linkedBooking!.status
+            : existingCachedRoom?.status);
+
+    // Simpan ke local cache ruangan langsung tanpa menghilangkan metadata booking
     final initialRoom = ChatRoom(
       id: chatId,
       patientId: resolvedPatientId,
@@ -661,12 +1160,17 @@ class ChatService {
       doctorPhoto: doctorPhoto,
       doctorSpecialty: doctorSpecialty,
       lastMessage:
+          existingCachedRoom?.lastMessage ??
           'Halo $resolvedPatientName, Selamat datang di layanan konsultasi HeartCare. Ada yang bisa saya bantu?',
-      lastMessageTime: now,
-      lastSenderRole: 'doctor',
-      unreadCountDoctor: 0,
-      unreadCountPatient: 0,
+      lastMessageTime: existingCachedRoom?.lastMessageTime ?? now,
+      lastSenderRole: existingCachedRoom?.lastSenderRole ?? 'doctor',
+      unreadCountDoctor: existingCachedRoom?.unreadCountDoctor ?? 0,
+      unreadCountPatient: existingCachedRoom?.unreadCountPatient ?? 0,
       updatedAt: now,
+      bookingId: resolvedBookingId,
+      startAt: resolvedStartAt,
+      endAt: resolvedEndAt,
+      status: resolvedStatus,
     );
     _localRooms[chatId] = initialRoom;
     _saveRoomToLocal(initialRoom);
@@ -698,6 +1202,20 @@ class ChatService {
             'doctorName': doctorName,
             'doctorPhoto': doctorPhoto,
             'doctorSpecialty': doctorSpecialty,
+            if (resolvedBookingId != null && resolvedBookingId.isNotEmpty)
+              'bookingId': resolvedBookingId,
+            if (resolvedStartAt != null) ...{
+              'startAt': Timestamp.fromDate(resolvedStartAt),
+              'startAtMillis': resolvedStartAt.millisecondsSinceEpoch,
+            },
+            if (resolvedEndAt != null) ...{
+              'endAt': Timestamp.fromDate(resolvedEndAt),
+              'endAtMillis': resolvedEndAt.millisecondsSinceEpoch,
+            },
+            if (resolvedStatus != null && resolvedStatus.isNotEmpty) ...{
+              'status': resolvedStatus,
+              'bookingStatus': resolvedStatus,
+            },
             'lastMessage': '',
             'lastMessageTime': FieldValue.serverTimestamp(),
             'lastMessageLocalTime': now.millisecondsSinceEpoch,
@@ -725,6 +1243,35 @@ class ChatService {
           ),
         );
       } else {
+        final firestoreRoom = ChatRoom.fromFirestore(docSnap);
+        final inMem = _localRooms[chatId] ?? initialRoom;
+        final mergedRoom = inMem.copyWith(
+          patientId: firestoreRoom.patientId.isNotEmpty
+              ? firestoreRoom.patientId
+              : inMem.patientId,
+          patientName: (patientName != null && patientName.trim().isNotEmpty)
+              ? patientName.trim()
+              : (firestoreRoom.patientName.isNotEmpty
+                    ? firestoreRoom.patientName
+                    : inMem.patientName),
+          patientPhoto: (patientPhoto != null && patientPhoto.trim().isNotEmpty)
+              ? patientPhoto.trim()
+              : firestoreRoom.patientPhoto,
+          doctorId: firestoreRoom.doctorId.isNotEmpty
+              ? firestoreRoom.doctorId
+              : inMem.doctorId,
+          doctorName: firestoreRoom.doctorName.isNotEmpty
+              ? firestoreRoom.doctorName
+              : inMem.doctorName,
+          bookingId: firestoreRoom.bookingId ?? inMem.bookingId,
+          startAt: firestoreRoom.startAt ?? inMem.startAt,
+          endAt: firestoreRoom.endAt ?? inMem.endAt,
+          status: firestoreRoom.status ?? inMem.status,
+          updatedAt: now,
+        );
+        _localRooms[chatId] = mergedRoom;
+        _saveRoomToLocal(mergedRoom);
+
         // Dokumen chat sudah ada: perbarui foto/nama pasien hanya jika pemanggil adalah pasien pemilik
         if (currentUid == resolvedPatientId) {
           final existingData = docSnap.data();
@@ -749,34 +1296,6 @@ class ChatService {
             updates['updatedAt'] = FieldValue.serverTimestamp();
             await chatDocRef.update(updates);
           }
-        }
-
-        // Perbarui memory cache ruangan jika ada foto terbaru
-        final inMem = _localRooms[chatId];
-        if (inMem != null &&
-            patientPhoto != null &&
-            patientPhoto.trim().isNotEmpty &&
-            inMem.patientPhoto != patientPhoto.trim()) {
-          final updatedMem = ChatRoom(
-            id: inMem.id,
-            patientId: inMem.patientId,
-            patientName: (patientName != null && patientName.isNotEmpty)
-                ? patientName
-                : inMem.patientName,
-            patientPhoto: patientPhoto.trim(),
-            doctorId: inMem.doctorId,
-            doctorName: inMem.doctorName,
-            doctorPhoto: inMem.doctorPhoto,
-            doctorSpecialty: inMem.doctorSpecialty,
-            lastMessage: inMem.lastMessage,
-            lastMessageTime: inMem.lastMessageTime,
-            lastSenderRole: inMem.lastSenderRole,
-            unreadCountDoctor: inMem.unreadCountDoctor,
-            unreadCountPatient: inMem.unreadCountPatient,
-            updatedAt: DateTime.now(),
-          );
-          _localRooms[chatId] = updatedMem;
-          _saveRoomToLocal(updatedMem);
         }
       }
     } catch (e) {
@@ -864,6 +1383,14 @@ class ChatService {
     } catch (_) {}
   }
 
+  void _removeLocalMessage(String chatId, String msgId) {
+    final list = _localMessages[chatId];
+    if (list == null) return;
+    list.removeWhere((m) => m.id == msgId);
+    _localMessages[chatId] = list;
+    _saveMessagesToLocal(chatId, list);
+  }
+
   void _addLocalMessage(String chatId, ChatMessage msg) {
     final list = _localMessages[chatId] ?? [];
     list.removeWhere((m) => m.id == msg.id);
@@ -938,19 +1465,40 @@ class ChatService {
     String? patientPhoto,
     String? doctorId,
     String? doctorName,
+    String? bookingId,
+    DateTime? nowOverride,
   }) async {
     User? currentUser;
     try {
       currentUser = _auth.currentUser;
     } catch (_) {}
+    final effectiveNow = nowOverride ?? _now;
+
+    final sessionCheck = await fetchAndValidateChatSessionAccess(
+      chatId: chatId,
+      bookingId: bookingId,
+      actingUserId: currentUser?.uid,
+      senderRole: senderRole,
+      patientId: patientId,
+      doctorId: doctorId,
+      now: effectiveNow,
+    );
+    if (!sessionCheck.canSend) {
+      debugPrint(
+        '[ChatService] sendMessage ditolak ($chatId): ${sessionCheck.reason}',
+      );
+      return false;
+    }
+
     final senderId =
         currentUser?.uid ??
         (senderRole == 'doctor' ? 'doctor_user' : 'patient_user');
 
-    final now = DateTime.now();
+    final now = effectiveNow;
     final timeStr =
         "${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}";
-    final msgId = 'msg_${now.millisecondsSinceEpoch}_${now.microsecond % 1000}';
+    final seq = ++_messageSeq;
+    final msgId = 'msg_${now.millisecondsSinceEpoch}_${now.microsecond % 1000}_$seq';
 
     final localMsg = ChatMessage(
       id: msgId,
@@ -985,15 +1533,8 @@ class ChatService {
         : (existingRoom?.patientPhoto ?? '');
 
     if (existingRoom != null) {
-      final updatedRoom = ChatRoom(
-        id: existingRoom.id,
-        patientId: existingRoom.patientId,
-        patientName: existingRoom.patientName,
+      final updatedRoom = existingRoom.copyWith(
         patientPhoto: resolvedPhoto,
-        doctorId: existingRoom.doctorId,
-        doctorName: existingRoom.doctorName,
-        doctorPhoto: existingRoom.doctorPhoto,
-        doctorSpecialty: existingRoom.doctorSpecialty,
         lastMessage: snippet,
         lastMessageTime: now,
         lastSenderRole: senderRole,
@@ -1019,6 +1560,7 @@ class ChatService {
 
     ChatNotificationService.instance.notifyIncomingMessage(
       chatId: chatId,
+      messageId: msgId,
       patientId: patientId ?? existingRoom?.patientId,
       doctorId: doctorId ?? existingRoom?.doctorId,
       conversationDoctorName: docName,
@@ -1157,6 +1699,20 @@ class ChatService {
         isCloudSuccess = true;
         debugPrint('[ChatService] Sukses kirim pesan ke Firestore: $chatId');
       } catch (e) {
+        final errText = e.toString().toLowerCase();
+        if (errText.contains('permission-denied') ||
+            errText.contains('permission_denied')) {
+          _removeLocalMessage(chatId, msgId);
+          if (existingRoom != null) {
+            _localRooms[chatId] = existingRoom;
+            await _saveRoomToLocal(existingRoom);
+          }
+          unawaited(fetchChatRoom(chatId));
+          debugPrint(
+            '[ChatService] sendMessage ditolak Firestore Rules ($chatId): $e',
+          );
+          return false;
+        }
         debugPrint(
           '[ChatService] sendMessage Firestore warning (tersimpan di lokal): $e',
         );
@@ -1180,20 +1736,8 @@ class ChatService {
       final room = _localRooms[key]!;
       if (_cleanId(room.patientId).contains(cleanPId) ||
           cleanPId.contains(_cleanId(room.patientId))) {
-        final updated = ChatRoom(
-          id: room.id,
-          patientId: room.patientId,
-          patientName: room.patientName,
+        final updated = room.copyWith(
           patientPhoto: newPhoto,
-          doctorId: room.doctorId,
-          doctorName: room.doctorName,
-          doctorPhoto: room.doctorPhoto,
-          doctorSpecialty: room.doctorSpecialty,
-          lastMessage: room.lastMessage,
-          lastMessageTime: room.lastMessageTime,
-          lastSenderRole: room.lastSenderRole,
-          unreadCountDoctor: room.unreadCountDoctor,
-          unreadCountPatient: room.unreadCountPatient,
           updatedAt: DateTime.now(),
         );
         _localRooms[key] = updated;
@@ -1247,6 +1791,14 @@ class ChatService {
 
   /// Real-time stream pesan untuk room chat tertentu (instan dengan cache lokal + Firestore)
   Stream<List<ChatMessage>> getMessagesStream(String chatId) async* {
+    // 0. Validasi peserta booking sebelum membuka riwayat atau stream pesan
+    final room = _localRooms[chatId] ?? await fetchChatRoom(chatId);
+    final access = validateChatSessionAccess(chatId: chatId, room: room);
+    if (!access.canRead) {
+      yield const [];
+      return;
+    }
+
     // 1. Emit data lokal secara instan pada milidetik ke-0 agar tidak pernah stuck loading
     final initialList = await _loadLocalMessages(chatId);
     initialList.sort((a, b) => a.timestamp.compareTo(b.timestamp));
@@ -1509,17 +2061,10 @@ class ChatService {
     try {
       final room = _localRooms[chatId];
       if (room != null) {
-        final updated = ChatRoom(
-          id: room.id,
-          patientId: room.patientId,
-          patientName: room.patientName,
-          patientPhoto: room.patientPhoto,
-          doctorId: room.doctorId,
-          doctorName: room.doctorName,
-          doctorPhoto: room.doctorPhoto,
-          doctorSpecialty: room.doctorSpecialty,
-          lastMessage: room.lastMessage,
-          lastMessageTime: room.lastMessageTime,
+        final access = validateChatSessionAccess(chatId: chatId, room: room);
+        if (!access.canRead) return;
+
+        final updated = room.copyWith(
           lastSenderRole: currentRole == 'doctor'
               ? 'doctor_read'
               : 'patient_read',

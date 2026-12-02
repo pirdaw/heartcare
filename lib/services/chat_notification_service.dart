@@ -183,6 +183,7 @@ class ChatNotificationService extends ChangeNotifier {
 
   static const String _prefConversationsKey = 'heartcare_chat_conversations_v1';
   static const String _prefNotificationsKey = 'heartcare_chat_notifications_v1';
+  static const String _prefEmittedKeysKey = 'heartcare_chat_emitted_notif_keys_v1';
 
   final Map<String, List<ChatMessageItem>> _conversations = {};
   final List<ChatNotificationItem> _notifications = [];
@@ -242,7 +243,75 @@ class ChatNotificationService extends ChangeNotifier {
   String? _listeningUid;
   ChatSenderRole? _listeningRole;
   final Set<String> _emittedNotifKeys = {};
+  final Map<String, DateTime> _recentPayloadEmitTimes = {};
   DateTime _serviceStartTime = DateTime.now();
+
+  static String _cleanChatParticipantId(String input) {
+    return input.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase();
+  }
+
+  /// Validasi apakah userId merupakan peserta sah untuk chat room booking.
+  static bool canAccessChatParticipants({
+    required String userId,
+    String? patientId,
+    String? doctorId,
+    String? chatId,
+  }) {
+    final uid = userId.trim();
+    if (uid.isEmpty) return false;
+    final pId = (patientId ?? '').trim();
+    final dId = (doctorId ?? '').trim();
+    if (pId.isNotEmpty && dId.isNotEmpty && pId == dId) return false;
+
+    final bool matchesParticipant =
+        (pId.isNotEmpty && uid == pId) || (dId.isNotEmpty && uid == dId);
+    if (!matchesParticipant) return false;
+
+    final cleanChatId = (chatId ?? '').trim();
+    if (cleanChatId.isNotEmpty && pId.isNotEmpty && dId.isNotEmpty) {
+      final expected =
+          'chat_${_cleanChatParticipantId(pId)}_${_cleanChatParticipantId(dId)}';
+      if (cleanChatId != expected) return false;
+    }
+    return true;
+  }
+
+  bool _tryClaimNotificationKey(String key) {
+    if (_emittedNotifKeys.contains(key)) return false;
+    _emittedNotifKeys.add(key);
+    if (_emittedNotifKeys.length > 300) {
+      final keep = _emittedNotifKeys.skip(_emittedNotifKeys.length - 300).toList();
+      _emittedNotifKeys
+        ..clear()
+        ..addAll(keep);
+    }
+    return true;
+  }
+
+  bool _tryClaimPayloadWindow(String payloadKey) {
+    final now = DateTime.now();
+    final prev = _recentPayloadEmitTimes[payloadKey];
+    if (prev != null && now.difference(prev) < const Duration(seconds: 5)) {
+      return false;
+    }
+    _recentPayloadEmitTimes[payloadKey] = now;
+    if (_recentPayloadEmitTimes.length > 200) {
+      _recentPayloadEmitTimes.removeWhere(
+        (_, ts) => now.difference(ts) > const Duration(minutes: 1),
+      );
+    }
+    return true;
+  }
+
+  void _emitSystemNotificationSafely(ChatNotificationItem notif) {
+    try {
+      SystemNotificationService.instance.showNotification(notif);
+    } catch (e) {
+      debugPrint(
+        '[ChatNotificationService] Gagal menampilkan notifikasi sistem: $e',
+      );
+    }
+  }
 
   /// Mengatur ruang chat aktif yang sedang dibuka oleh user
   void setActiveChatRoom({
@@ -330,8 +399,21 @@ class ChatNotificationService extends ChangeNotifier {
       }
       return true;
     } else {
-      // Penerima adalah pasien -> harus pasien yang sedang membuka chat room dokter ini
-      return !currentActiveIsDoctorView;
+      // Penerima adalah pasien -> harus pasien yang sedang membuka chat room yang sama
+      if (currentActiveIsDoctorView) return false;
+      if (currentActiveChatId != null &&
+          currentActiveChatId!.isNotEmpty &&
+          chatId != null &&
+          chatId.isNotEmpty) {
+        return currentActiveChatId == chatId;
+      }
+      if (currentActivePatientId != null &&
+          currentActivePatientId!.isNotEmpty &&
+          patientId != null &&
+          patientId.isNotEmpty) {
+        return currentActivePatientId == patientId;
+      }
+      return true;
     }
   }
 
@@ -379,6 +461,10 @@ class ChatNotificationService extends ChangeNotifier {
         }
       }
       _cleanMockDemoNotifications();
+
+      // Muat daftar key notifikasi yang sudah pernah dikirim agar tidak berulang
+      final emittedKeys = prefs.getStringList(_prefEmittedKeysKey) ?? const [];
+      _emittedNotifKeys.addAll(emittedKeys);
     } catch (e) {
       debugPrint('[ChatNotificationService] Error initializing: $e');
     }
@@ -509,12 +595,35 @@ class ChatNotificationService extends ChangeNotifier {
                     : '')
                 .trim();
 
-        // Defense-in-depth: tolak notifikasi jika lastSenderId tidak cocok dengan identitas peran pengirim
-        if (isDoctorSender && (doctorId.isEmpty || lastSenderId != doctorId)) {
+        // Validasi peserta chat room: wajib dua peserta berbeda & akun aktif harus peserta sah
+        if (patientId.isEmpty || doctorId.isEmpty || patientId == doctorId) {
           continue;
         }
-        if (isPatientSender &&
-            (patientId.isEmpty || lastSenderId != patientId)) {
+        final activeUid = (_listeningUid ?? '').trim();
+        if (activeUid.isNotEmpty &&
+            !canAccessChatParticipants(
+              userId: activeUid,
+              patientId: patientId,
+              doctorId: doctorId,
+            )) {
+          continue;
+        }
+        if (_listeningRole == ChatSenderRole.doctor &&
+            activeUid.isNotEmpty &&
+            doctorId != activeUid) {
+          continue;
+        }
+        if (_listeningRole == ChatSenderRole.patient &&
+            activeUid.isNotEmpty &&
+            patientId != activeUid) {
+          continue;
+        }
+
+        // Defense-in-depth: tolak notifikasi jika lastSenderId tidak cocok dengan identitas peran pengirim
+        if (isDoctorSender && lastSenderId != doctorId) {
+          continue;
+        }
+        if (isPatientSender && lastSenderId != patientId) {
           continue;
         }
 
@@ -570,8 +679,14 @@ class ChatNotificationService extends ChangeNotifier {
             ? (unreadDoctor == 0)
             : (unreadPatient == 0);
 
-        final notifKey =
-            'fs_${chatId}_${data['lastMessageLocalTime'] ?? ts.millisecondsSinceEpoch}_${lastMsg.hashCode}';
+        final lastMessageId =
+            (data['lastMessageId'] is String
+                    ? data['lastMessageId'] as String
+                    : '')
+                .trim();
+        final notifKey = lastMessageId.isNotEmpty
+            ? 'msg_${chatId}_$lastMessageId'
+            : 'fs_${chatId}_${lastSenderRoleStr}_${data['lastMessageLocalTime'] ?? ts.millisecondsSinceEpoch}_${lastMsg.hashCode}';
 
         final existingIndex = _notifications.indexWhere(
           (n) => n.chatId == chatId,
@@ -618,10 +733,10 @@ class ChatNotificationService extends ChangeNotifier {
           final isRecent = ts.isAfter(
             _serviceStartTime.subtract(const Duration(seconds: 20)),
           );
-          if (isRecent && !_emittedNotifKeys.contains(notifKey)) {
-            _emittedNotifKeys.add(notifKey);
+          if (isRecent && _tryClaimNotificationKey(notifKey)) {
+            hasChanges = true;
             _notificationStreamController.add(notifItem);
-            SystemNotificationService.instance.showNotification(notifItem);
+            _emitSystemNotificationSafely(notifItem);
           }
         }
       } catch (e) {
@@ -829,7 +944,10 @@ class ChatNotificationService extends ChangeNotifier {
   /// Memeriksa apakah notifikasi masuk ditujukan untuk akun yang sedang login saat ini
   bool isNotificationForCurrentAccount(ChatNotificationItem notif) {
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = _effectiveAuth.currentUser;
+      if (_authOverride != null && user == null) {
+        return false;
+      }
       final profile = UserProfileService.instance.currentProfile;
 
       final bool isDoctor =
@@ -944,6 +1062,8 @@ class ChatNotificationService extends ChangeNotifier {
     String? doctorSpecialty,
     String? attachmentType,
     String? imagePath,
+    String? messageId,
+    String? eventKey,
     bool emitNotification = true,
   }) async {
     final photo = doctorPhoto ?? _getDefaultDoctorPhoto(doctorName);
@@ -957,7 +1077,9 @@ class ChatNotificationService extends ChangeNotifier {
     final now = DateTime.now();
     final timeStr =
         '${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}';
-    final msgId = 'msg_${now.millisecondsSinceEpoch}_${_conversations.length}';
+    final msgId = (messageId != null && messageId.trim().isNotEmpty)
+        ? messageId.trim()
+        : 'msg_${now.millisecondsSinceEpoch}_${_conversations.length}';
 
     final ChatSenderRole recipientRole = (senderRole == ChatSenderRole.doctor)
         ? ChatSenderRole.patient
@@ -1029,13 +1151,19 @@ class ChatNotificationService extends ChangeNotifier {
       _notifications.removeRange(50, _notifications.length);
     }
 
+    final String dedupeKey = (eventKey != null && eventKey.trim().isNotEmpty)
+        ? 'ev_${eventKey.trim()}'
+        : 'msg_${chatId ?? doctorName}_$msgId';
+    final bool shouldEmit =
+        emitNotification && !isViewing && _tryClaimNotificationKey(dedupeKey);
+
     await _saveToPrefs();
     notifyListeners();
 
-    if (emitNotification && !isViewing) {
+    if (shouldEmit) {
       _notificationStreamController.add(notif);
       if (isNotificationForCurrentAccount(notif)) {
-        SystemNotificationService.instance.showNotification(notif);
+        _emitSystemNotificationSafely(notif);
       }
     }
 
@@ -1065,8 +1193,19 @@ class ChatNotificationService extends ChangeNotifier {
       }
     }
 
+    final cleanChatId = (chatId ?? '').trim();
     for (var notif in _notifications) {
-      if (notif.conversationDoctorName == doctorName && !notif.isRead) {
+      final bool matchesChatId =
+          cleanChatId.isNotEmpty &&
+          (notif.chatId ?? '').trim() == cleanChatId;
+      final bool matchesDoctorName = notif.conversationDoctorName == doctorName;
+      if (cleanChatId.isNotEmpty &&
+          (notif.chatId ?? '').trim().isNotEmpty &&
+          !matchesChatId) {
+        continue;
+      }
+
+      if ((matchesChatId || matchesDoctorName) && !notif.isRead) {
         if (viewerRole == null || notif.recipientRole == viewerRole) {
           if (viewerRole == ChatSenderRole.patient &&
               patientId != null &&
@@ -1197,9 +1336,12 @@ class ChatNotificationService extends ChangeNotifier {
     _conversations.clear();
     _notifications.clear();
     _emittedNotifKeys.clear();
+    _recentPayloadEmitTimes.clear();
     currentActiveDoctorRoom = null;
     currentActiveIsDoctorView = false;
     currentActivePatientId = null;
+    currentActivePatientName = null;
+    currentActiveChatId = null;
     currentAppRole = null;
     await _saveToPrefs();
     notifyListeners();
@@ -1240,8 +1382,37 @@ class ChatNotificationService extends ChangeNotifier {
     String? patientId,
     String? doctorId,
     String? time,
+    String? messageId,
+    String? eventKey,
     bool isRead = false,
   }) {
+    final cleanPatientId = (patientId ?? '').trim();
+    final cleanDoctorId = (doctorId ?? '').trim();
+    if (cleanPatientId.isNotEmpty &&
+        cleanDoctorId.isNotEmpty &&
+        cleanPatientId == cleanDoctorId) {
+      return;
+    }
+
+    final String? explicitKey =
+        (eventKey != null && eventKey.trim().isNotEmpty)
+        ? 'ev_${eventKey.trim()}'
+        : ((messageId != null && messageId.trim().isNotEmpty)
+              ? 'msg_${chatId ?? conversationDoctorName}_${messageId.trim()}'
+              : null);
+
+    if (explicitKey != null) {
+      if (!_tryClaimNotificationKey(explicitKey)) {
+        return;
+      }
+    } else {
+      final payloadKey =
+          'inc_${chatId ?? conversationDoctorName}_${senderRole.name}_${cleanPatientId}_${cleanDoctorId}_${message.trim()}';
+      if (!_tryClaimPayloadWindow(payloadKey)) {
+        return;
+      }
+    }
+
     final now = DateTime.now();
     final timeStr =
         time ??
@@ -1301,7 +1472,7 @@ class ChatNotificationService extends ChangeNotifier {
     if (!isViewing && !notif.isRead) {
       _notificationStreamController.add(notif);
       if (isNotificationForCurrentAccount(notif)) {
-        SystemNotificationService.instance.showNotification(notif);
+        _emitSystemNotificationSafely(notif);
       }
     }
   }
@@ -1410,6 +1581,11 @@ class ChatNotificationService extends ChangeNotifier {
           .map((e) => e.toJson())
           .toList();
       await prefs.setString(_prefNotificationsKey, jsonEncode(notifList));
+
+      await prefs.setStringList(
+        _prefEmittedKeysKey,
+        _emittedNotifKeys.toList(),
+      );
     } catch (e) {
       debugPrint('[ChatNotificationService] Error saving to prefs: $e');
     }

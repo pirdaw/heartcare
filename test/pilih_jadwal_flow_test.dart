@@ -18,13 +18,14 @@ void main() {
 
   testWidgets('PilihJadwalPage renders doctor info, duration options, status badges, and navigates to KonfirmasiJadwalPage', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: PilihJadwalPage(
           doctorId: 'doc_andi_pratama_1',
           doctorName: 'dr. Andi Pratama',
           doctorSpecialty: 'Spesialis Jantung & Pembuluh Darah',
           doctorPhoto: 'assets/images/dokter_andi.jpg',
           isOnline: true,
+          referenceDate: DateTime(2026, 9, 1),
         ),
       ),
     );
@@ -48,12 +49,12 @@ void main() {
     expect(find.text('Sab'), findsOneWidget);
     expect(find.text('Min'), findsOneWidget);
 
-    // 3. Verifikasi Pilihan Durasi per Sesi (15, 30, 45, 60 Menit)
+    // 3. Verifikasi Pilihan Durasi per Sesi (wajib tepat 30 Menit)
     expect(find.text('Pilihan Durasi per Sesi'), findsOneWidget);
-    expect(find.text('15'), findsOneWidget);
     expect(find.text('30'), findsOneWidget);
-    expect(find.text('45'), findsOneWidget);
-    expect(find.text('60'), findsOneWidget);
+    expect(find.text('15'), findsNothing);
+    expect(find.text('45'), findsNothing);
+    expect(find.text('60'), findsNothing);
 
     // 4. Verifikasi Legenda Status Jadwal
     expect(find.text('Tersedia'), findsWidgets);
@@ -64,7 +65,7 @@ void main() {
     expect(find.text('Siang'), findsOneWidget);
     expect(find.text('Sore'), findsOneWidget);
 
-    // 6. Pilih hari Rab (3 September 2026) dan durasi default 30 menit
+    // 6. Pilih hari Rab (2 September 2026) dan durasi default 30 menit
     await tester.tap(find.text('Rab'));
     await tester.pumpAndSettle();
 
@@ -96,7 +97,7 @@ void main() {
     expect(find.byType(KonfirmasiJadwalPage), findsOneWidget);
     expect(find.text('Jadwal Berhasil Dipilih!'), findsOneWidget);
     expect(find.text('dr. Andi Pratama'), findsOneWidget);
-    expect(find.text('Rab, 3 September 2026'), findsOneWidget);
+    expect(find.text('Rab, 2 September 2026'), findsOneWidget);
     expect(find.text('30 Menit'), findsOneWidget);
     expect(find.text('Pukul 13.00–13.30 WIB'), findsOneWidget);
     expect(find.text('Dokter Aktif'), findsOneWidget);
@@ -114,32 +115,52 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('Durasi 60 menit otomatis menyesuaikan slot waktu (08.00–09.00, 09.00–10.00)', (WidgetTester tester) async {
+  testWidgets('Durasi konsultasi wajib 30 menit dan slot selalu mengikuti interval 30 menit', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: PilihJadwalPage(
+          doctorId: 'doc_andi_pratama_1',
           doctorName: 'dr. Andi Pratama',
           doctorSpecialty: 'Spesialis Jantung',
           isOnline: true,
+          referenceDate: DateTime(2026, 9, 1),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    // Tap durasi 60 Menit
-    await tester.ensureVisible(find.text('60'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('60'));
-    await tester.pumpAndSettle();
+    // Opsi selain 30 menit tidak tersedia di UI
+    expect(find.text('30'), findsOneWidget);
+    expect(find.text('15'), findsNothing);
+    expect(find.text('45'), findsNothing);
+    expect(find.text('60'), findsNothing);
+    expect(find.text('Durasi tetap 30 menit'), findsOneWidget);
 
-    // Verifikasi slot 60 menit ter-generate
-    expect(find.text('08.00–09.00'), findsOneWidget);
-    expect(find.text('09.00–10.00'), findsOneWidget);
-    expect(find.text('10.00–11.00'), findsOneWidget);
-    expect(find.text('13.00–14.00'), findsOneWidget);
-    expect(find.text('14.00–15.00'), findsOneWidget);
-    expect(find.text('16.00–17.00'), findsOneWidget);
-    expect(find.text('17.00–18.00'), findsOneWidget);
+    // Slot yang ter-generate wajib berdurasi 30 menit
+    expect(find.text('08.00–08.30'), findsOneWidget);
+    expect(find.text('08.30–09.00'), findsOneWidget);
+    expect(find.text('09.00–09.30'), findsOneWidget);
+    expect(find.text('13.00–13.30'), findsOneWidget);
+    expect(find.text('16.00–16.30'), findsOneWidget);
+    expect(find.text('08.00–09.00'), findsNothing);
+    expect(find.text('13.00–14.00'), findsNothing);
+
+    // Service menolak pemesanan durasi selain 30 menit
+    final rejected60 = await BookingService.instance.bookSlot(
+      doctorId: 'doc_andi_pratama_1',
+      doctorName: 'dr. Andi Pratama',
+      doctorSpecialty: 'Spesialis Jantung',
+      doctorPhoto: '',
+      dateKey: '2026-09-02',
+      dateDisplay: 'Sel, 2 September 2026',
+      startMinutes: 480,
+      endMinutes: 540,
+      durationMinutes: 60,
+      timeSlot: '08.00–09.00',
+      patientId: 'pat_test_30m',
+      patientName: 'Pasien Uji',
+    );
+    expect(rejected60, isFalse);
   });
 
   testWidgets('Pencegahan tabrakan jadwal (slot overlap): slot yang sudah dibooking tidak bisa dipilih', (WidgetTester tester) async {
@@ -160,12 +181,13 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: PilihJadwalPage(
           doctorId: 'doc_booking_test_1',
           doctorName: 'dr. Andi Pratama',
           doctorSpecialty: 'Spesialis Jantung',
           isOnline: true,
+          referenceDate: DateTime(2026, 9, 1),
         ),
       ),
     );

@@ -723,98 +723,78 @@ class _DetailDokterPageState extends State<DetailDokterPage> {
                               ),
                             ),
 
-                            const SizedBox(height: 12),
-
                             // ==================================================
                             // TOMBOL VIDEO CALL DOKTER LANGSUNG
                             // ==================================================
-                            Container(
-                              width: double.infinity,
-                              height: 50,
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    Color(0xFF10B981),
-                                    Color(0xFF059669),
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFF10B981)
-                                        .withValues(alpha: 0.35),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
+                            if (CallService.videoCallUiEnabled) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF10B981),
+                                      Color(0xFF059669),
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
                                   ),
-                                ],
-                              ),
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
                                   borderRadius: BorderRadius.circular(14),
-                                  onTap: () async {
-                                    if (!DoctorService.isValidDoctorId(
-                                      resolvedDoctorId,
-                                    )) {
-                                      _showInvalidDoctorSnackBar();
-                                      return;
-                                    }
-                                    final userProfile = UserProfileService
-                                        .instance
-                                        .currentProfile;
-                                    final patientPhoto =
-                                        userProfile.fotoProfil.isNotEmpty
-                                        ? userProfile.fotoProfil
-                                        : (ProfileService
-                                                  .instance
-                                                  .currentImagePath ??
-                                              '');
-                                    final currentUid =
-                                        FirebaseAuth
-                                            .instance
-                                            .currentUser
-                                            ?.uid ??
-                                        '';
-                                    final patientId = currentUid.isNotEmpty
-                                        ? currentUid
-                                        : 'patient_${userProfile.nama.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
-                                    final chatId = ChatService.instance
-                                        .computeChatId(
-                                          patientId: patientId,
-                                          doctorId: resolvedDoctorId,
-                                        );
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF10B981)
+                                          .withValues(alpha: 0.35),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () async {
+                                      if (!DoctorService.isValidDoctorId(
+                                        resolvedDoctorId,
+                                      )) {
+                                        _showInvalidDoctorSnackBar();
+                                        return;
+                                      }
+                                      final userProfile = UserProfileService
+                                          .instance
+                                          .currentProfile;
+                                      final patientPhoto =
+                                          userProfile.fotoProfil.isNotEmpty
+                                          ? userProfile.fotoProfil
+                                          : (ProfileService
+                                                    .instance
+                                                    .currentImagePath ??
+                                                '');
+                                      final currentUid =
+                                          FirebaseAuth
+                                              .instance
+                                              .currentUser
+                                              ?.uid ??
+                                          '';
+                                      final patientId = currentUid.isNotEmpty
+                                          ? currentUid
+                                          : 'patient_${userProfile.nama.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
+                                      final chatId = ChatService.instance
+                                          .computeChatId(
+                                            patientId: patientId,
+                                            doctorId: resolvedDoctorId,
+                                          );
 
-                                    final callId = await CallService.instance
-                                        .createCallSession(
-                                          callerName:
-                                              userProfile.nama.isNotEmpty
-                                              ? userProfile.nama
-                                              : "Pasien HeartCare",
-                                          callerPhoto: patientPhoto,
-                                          callerRole: 'patient',
-                                          receiverRole: 'doctor',
-                                          doctorId: resolvedDoctorId,
-                                          doctorName: nama,
-                                          doctorPhoto: imagePath,
-                                          doctorSpecialty: spesialis,
-                                          patientName:
-                                              userProfile.nama.isNotEmpty
-                                              ? userProfile.nama
-                                              : "Pasien HeartCare",
-                                          patientPhoto: patientPhoto,
-                                          patientId: patientId,
-                                          chatId: chatId,
-                                        );
-                                    if (context.mounted) {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => VideoCallPage(
-                                            callId: callId,
-                                            isCaller: true,
-                                            isDoctorView: false,
+                                      final callId = await CallService.instance
+                                          .createCallSession(
+                                            callerName:
+                                                userProfile.nama.isNotEmpty
+                                                ? userProfile.nama
+                                                : "Pasien HeartCare",
+                                            callerPhoto: patientPhoto,
+                                            callerRole: 'patient',
+                                            receiverRole: 'doctor',
                                             doctorId: resolvedDoctorId,
                                             doctorName: nama,
                                             doctorPhoto: imagePath,
@@ -826,33 +806,54 @@ class _DetailDokterPageState extends State<DetailDokterPage> {
                                             patientPhoto: patientPhoto,
                                             patientId: patientId,
                                             chatId: chatId,
+                                          );
+                                      if (context.mounted) {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (context) => VideoCallPage(
+                                              callId: callId,
+                                              isCaller: true,
+                                              isDoctorView: false,
+                                              doctorId: resolvedDoctorId,
+                                              doctorName: nama,
+                                              doctorPhoto: imagePath,
+                                              doctorSpecialty: spesialis,
+                                              patientName:
+                                                  userProfile.nama.isNotEmpty
+                                                  ? userProfile.nama
+                                                  : "Pasien HeartCare",
+                                              patientPhoto: patientPhoto,
+                                              patientId: patientId,
+                                              chatId: chatId,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.videocam_rounded,
+                                          color: Colors.white,
+                                          size: 21,
+                                        ),
+                                        SizedBox(width: 8),
+                                        Text(
+                                          'Mulai Video Call Langsung',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
                                           ),
                                         ),
-                                      );
-                                    }
-                                  },
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.videocam_rounded,
-                                        color: Colors.white,
-                                        size: 21,
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Mulai Video Call Langsung',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                            ],
 
                             const SizedBox(height: 12),
 

@@ -8,6 +8,7 @@ import 'package:heartcare/services/doctor_service.dart';
 
 import '../services/user_profile_service.dart';
 import '../services/profile_service.dart';
+import '../services/call_service.dart';
 import '../widgets/heartcare_bottom_nav_bar.dart';
 import 'konfirmasi_jadwal_page.dart';
 
@@ -18,6 +19,7 @@ class PilihJadwalPage extends StatefulWidget {
   final String doctorPhoto;
   final bool isOnline;
   final FirebaseFirestore? firestore;
+  final DateTime? referenceDate;
 
   const PilihJadwalPage({
     super.key,
@@ -27,6 +29,7 @@ class PilihJadwalPage extends StatefulWidget {
     this.doctorPhoto = '',
     this.isOnline = true,
     this.firestore,
+    this.referenceDate,
   });
 
   @override
@@ -35,15 +38,16 @@ class PilihJadwalPage extends StatefulWidget {
 
 class _PilihJadwalPageState extends State<PilihJadwalPage> {
   // Tanggal terpilih
-  int selectedDay = 2;
-  String selectedDayName = 'Sel';
-  String? selectedTime = '09.00';
-  String selectedConsultationType = 'video'; // 'video' atau 'chat'
-  String selectedDateKey = '2026-09-02';
-  String selectedDateFull = 'Sel, 2 September 2026';
+  late int selectedDay;
+  late String selectedDayName;
+  String? selectedTime;
+  late String selectedConsultationType; // 'video' atau 'chat'
+  late String selectedDateKey;
+  late String selectedDateFull;
+  late String _monthYearHeader;
 
-  // Durasi konsultasi per sesi: 15, 30, 45, 60 menit
-  int selectedDuration = 30;
+  // Durasi konsultasi per sesi wajib 30 menit
+  final int selectedDuration = BookingService.requiredDurationMinutes;
 
   // Slot waktu terpilih
   TimeSlotItem? selectedSlot;
@@ -57,58 +61,29 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
   String _activeDoctorPhoto = '';
   bool _activeDoctorOnline = true;
 
-  // Daftar tanggal yang tersedia untuk konsultasi
-  final List<Map<String, dynamic>> dates = [
-    {
-      "day": "Sen",
-      "date": "1",
-      "key": "2026-09-01",
-      "full": "Sen, 1 September 2026",
-    },
-    {
-      "day": "Sel",
-      "date": "2",
-      "key": "2026-09-02",
-      "full": "Sel, 2 September 2026",
-    },
-    {
-      "day": "Rab",
-      "date": "3",
-      "key": "2026-09-03",
-      "full": "Rab, 3 September 2026",
-    },
-    {
-      "day": "Kam",
-      "date": "4",
-      "key": "2026-09-04",
-      "full": "Kam, 4 September 2026",
-    },
-    {
-      "day": "Jum",
-      "date": "5",
-      "key": "2026-09-05",
-      "full": "Jum, 5 September 2026",
-    },
-    {
-      "day": "Sab",
-      "date": "6",
-      "key": "2026-09-06",
-      "full": "Sab, 6 September 2026",
-    },
-    {
-      "day": "Min",
-      "date": "7",
-      "key": "2026-09-07",
-      "full": "Min, 7 September 2026",
-    },
-  ];
+  // Daftar 7 tanggal mendatang untuk konsultasi
+  late final List<Map<String, String>> dates;
 
-  // Pilihan durasi per sesi
-  final List<int> durationOptions = [15, 30, 45, 60];
+  // Pilihan durasi per sesi (wajib 30 menit sesuai aturan layanan)
+  final List<int> durationOptions = const [
+    BookingService.requiredDurationMinutes,
+  ];
 
   @override
   void initState() {
     super.initState();
+    dates = BookingService.buildUpcomingDateOptions(
+      referenceDate: widget.referenceDate,
+    );
+    final initialDay = widget.referenceDate != null && dates.length > 1
+        ? dates[1]
+        : dates.first;
+    selectedDay = int.parse(initialDay['date']!);
+    selectedDayName = initialDay['day']!;
+    selectedDateKey = initialDay['key']!;
+    selectedDateFull = initialDay['full']!;
+    _monthYearHeader = initialDay['monthYear']!;
+    selectedConsultationType = CallService.videoCallUiEnabled ? 'video' : 'chat';
     final cleanId = (widget.doctorId ?? '').trim();
     _activeDoctorId = cleanId;
     _activeDoctorName = widget.doctorName;
@@ -156,21 +131,13 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
     if (mounted) setState(() {});
   }
 
-  void _onDurationChanged(int duration) {
-    if (selectedDuration == duration) return;
-    setState(() {
-      selectedDuration = duration;
-      // Reset pilihan slot karena pembagian slot otomatis menyesuaikan durasi baru
-      selectedSlot = null;
-    });
-  }
-
   void _onDateChanged(Map<String, dynamic> item) {
     setState(() {
       selectedDay = int.parse(item["date"].toString());
       selectedDayName = item["day"].toString();
       selectedDateKey = item["key"].toString();
       selectedDateFull = item["full"].toString();
+      _monthYearHeader = item["monthYear"]?.toString() ?? _monthYearHeader;
       // Reset slot jika slot sebelumnya tidak lagi tersedia di tanggal baru
       if (selectedSlot != null &&
           BookingService.instance.isSlotBooked(
@@ -220,12 +187,23 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                   _activeDoctorOnline = widget.isOnline;
                 }
 
-                // Generate slot dinamis berdasarkan durasi & tanggal yang dipilih
-                final allSlots = BookingService.instance.generateSlots(
-                  durationMinutes: selectedDuration,
+                // Generate slot dinamis 30 menit berdasarkan jadwal dokter & tanggal yang dipilih
+                final generatedSlots = BookingService.instance.generateSlots(
+                  durationMinutes: BookingService.requiredDurationMinutes,
                   doctorId: _activeDoctorId,
+                  doctorName: _activeDoctorName,
                   dateKey: selectedDateKey,
                 );
+                final now = DateTime.now();
+                final allSlots = widget.referenceDate != null
+                    ? generatedSlots
+                    : generatedSlots.where((s) {
+                        final endDt = BookingService.computeSlotDateTime(
+                          selectedDateKey,
+                          s.endMinutes,
+                        );
+                        return endDt == null || endDt.isAfter(now);
+                      }).toList();
 
                 final morningSlots = allSlots
                     .where((s) => s.period == 'Pagi')
@@ -320,7 +298,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      "September 2026",
+                                      _monthYearHeader,
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.bold,
@@ -739,7 +717,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
   }
 
   // ==============================================================
-  // WIDGET: PILIHAN DURASI PER SESI (15, 30, 45, 60 Menit)
+  // WIDGET: PILIHAN DURASI PER SESI (Wajib 30 Menit)
   // ==============================================================
   Widget _buildDurationSelector(bool isDark) {
     return Column(
@@ -769,7 +747,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
               ],
             ),
             Text(
-              "Slot otomatis menyesuaikan",
+              "Durasi tetap 30 menit",
               style: TextStyle(
                 fontSize: 10.5,
                 color: isDark
@@ -786,10 +764,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
             return Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: InkWell(
-                  onTap: () => _onDurationChanged(duration),
-                  borderRadius: BorderRadius.circular(12),
-                  child: AnimatedContainer(
+                child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     decoration: BoxDecoration(
@@ -851,7 +826,6 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
                       ],
                     ),
                   ),
-                ),
               ),
             );
           }).toList(),
@@ -1158,19 +1132,21 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
         const SizedBox(height: 10),
         Row(
           children: [
-            // Opsi 1: Video Call Langsung
-            Expanded(
-              child: _consultationTypeCard(
-                isDark: isDark,
-                type: 'video',
-                title: 'Video Call',
-                subtitle: 'Tatap muka & bicara langsung keluhan',
-                icon: Icons.videocam_rounded,
-                badge: 'Rekomendasi',
-                badgeColor: const Color(0xFF10B981),
+            if (CallService.videoCallUiEnabled) ...[
+              // Opsi 1: Video Call Langsung
+              Expanded(
+                child: _consultationTypeCard(
+                  isDark: isDark,
+                  type: 'video',
+                  title: 'Video Call',
+                  subtitle: 'Tatap muka & bicara langsung keluhan',
+                  icon: Icons.videocam_rounded,
+                  badge: 'Rekomendasi',
+                  badgeColor: const Color(0xFF10B981),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
+              const SizedBox(width: 10),
+            ],
             // Opsi 2: Chat Online
             Expanded(
               child: _consultationTypeCard(
@@ -1439,7 +1415,7 @@ class _PilihJadwalPageState extends State<PilihJadwalPage> {
           patientName: resolvedPatientName,
           patientPhoto: resolvedPatientPhoto,
           patientId: currentUid,
-          durationMinutes: selectedDuration,
+          durationMinutes: BookingService.requiredDurationMinutes,
           startMinutes: selectedSlot!.startMinutes,
           endMinutes: selectedSlot!.endMinutes,
           dateKey: selectedDateKey,

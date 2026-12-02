@@ -6,7 +6,6 @@ import 'package:heartcare/services/booking_service.dart';
 import 'package:heartcare/services/doctor_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/profile_service.dart';
-import 'package:heartcare/services/reminder_notification_service.dart';
 import 'home_page.dart';
 import 'konsultasi_dokter_page.dart';
 import 'video_call_page.dart';
@@ -69,6 +68,9 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
   String? get patientId => widget.patientId;
 
   bool _isBookingRecorded = false;
+  Future<bool>? _bookingFuture;
+  bool _bookingFailed = false;
+  String? _createdBookingId;
   late final Map<String, dynamic>? _fallbackDoctorData;
   late final Stream<Map<String, dynamic>?> _doctorStream;
 
@@ -113,9 +115,8 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
       return;
     }
 
-    // Hitung startMinutes dan endMinutes jika belum disertakan
+    // Hitung startMinutes jika belum disertakan
     int sStart = widget.startMinutes ?? 480;
-    int sEnd = widget.endMinutes ?? (sStart + widget.durationMinutes);
 
     if (widget.startMinutes == null && widget.selectedTime.contains('.')) {
       try {
@@ -130,7 +131,6 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
           final h = int.parse(parts[0]);
           final m = int.parse(parts[1]);
           sStart = (h * 60) + m;
-          sEnd = sStart + widget.durationMinutes;
         }
       } catch (_) {}
     }
@@ -141,49 +141,139 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
     try {
       currentUser = FirebaseAuth.instance.currentUser;
     } catch (_) {}
-
+    final String? currentUid = currentUser?.uid;
     final userProfile = UserProfileService.instance.currentProfile;
-    final patientName = userProfile.nama.trim().isNotEmpty
-        ? userProfile.nama.trim()
-        : (currentUser?.displayName?.trim().isNotEmpty == true
-            ? currentUser!.displayName!.trim()
-            : 'Pasien HeartCare');
-    final patientPhoto = userProfile.fotoProfil.trim().isNotEmpty
+    final resolvedPatientName =
+        (widget.patientName != null && widget.patientName!.trim().isNotEmpty)
+        ? widget.patientName!.trim()
+        : (userProfile.nama.trim().isNotEmpty
+              ? userProfile.nama.trim()
+              : (currentUser?.displayName?.trim().isNotEmpty == true
+                    ? currentUser!.displayName!.trim()
+                    : 'Pasien HeartCare'));
+    final resolvedPatientPhoto =
+        userProfile.fotoProfil.trim().isNotEmpty
         ? userProfile.fotoProfil.trim()
         : (currentUser?.photoURL ?? '');
     final patientPhone = userProfile.telepon.trim();
+    final resolvedPatientId = (widget.patientId ?? currentUid ?? '').trim();
+    final computedChatId = resolvedPatientId.isNotEmpty
+        ? BookingService.computeBookingChatId(
+            patientId: resolvedPatientId,
+            doctorId: cleanDoctorId,
+          )
+        : null;
 
-    BookingService.instance.bookSlot(
-      doctorId: cleanDoctorId,
-      doctorName: widget.doctorName,
-      doctorSpecialty: widget.doctorSpecialty,
-      doctorPhoto: widget.doctorPhoto,
-      dateKey: dKey,
-      dateDisplay: widget.selectedDate,
-      startMinutes: sStart,
-      endMinutes: sEnd,
-      durationMinutes: widget.durationMinutes,
-      timeSlot: widget.selectedTime,
-      patientId: currentUser?.uid ?? widget.patientId,
-      patientName: patientName,
-      patientPhoto: patientPhoto,
-      patientPhone: patientPhone,
-      status: 'Menunggu Konfirmasi',
-    );
-
-    // Otomatis aktifkan notifikasi reminder ala Gojek
-    ReminderNotificationService.instance.scheduleConsultationReminder(
-      doctorName: widget.doctorName,
-      doctorSpecialty: widget.doctorSpecialty,
-      doctorPhoto: widget.doctorPhoto,
-      doctorId: cleanDoctorId,
-      timeSlot: widget.selectedTime,
-      dateDisplay: widget.selectedDate,
-      timingLabel: 'Pengingat Jadwal Terdaftar',
-      notifyImmediately: true,
-    );
+    _bookingFuture = BookingService.instance
+        .bookSlot(
+          doctorId: cleanDoctorId,
+          doctorName: widget.doctorName,
+          doctorSpecialty: widget.doctorSpecialty,
+          doctorPhoto: widget.doctorPhoto,
+          dateKey: dKey,
+          dateDisplay: widget.selectedDate,
+          startMinutes: sStart,
+          endMinutes: sStart + BookingService.requiredDurationMinutes,
+          durationMinutes: BookingService.requiredDurationMinutes,
+          timeSlot: widget.selectedTime,
+          patientId: resolvedPatientId.isNotEmpty ? resolvedPatientId : null,
+          patientName: resolvedPatientName,
+          patientPhoto: resolvedPatientPhoto,
+          patientPhone: patientPhone,
+          chatId: computedChatId,
+          status: 'confirmed',
+        )
+        .then((ok) {
+          final created = ok
+              ? BookingService.instance.getBookingForSlot(
+                  doctorId: cleanDoctorId,
+                  dateKey: dKey,
+                  startMinutes: sStart,
+                  endMinutes: sStart + BookingService.requiredDurationMinutes,
+                )
+              : null;
+          if (mounted) {
+            setState(() {
+              _bookingFailed = !ok;
+              _createdBookingId = created?.id;
+            });
+          } else {
+            _bookingFailed = !ok;
+            _createdBookingId = created?.id;
+          }
+          return ok;
+        });
 
     _isBookingRecorded = true;
+  }
+
+  Future<void> _openChatFromConfirmation({
+    required String resolvedDoctorId,
+    required String resolvedDoctorName,
+    required String resolvedDoctorPhoto,
+    required String resolvedDoctorSpecialty,
+    required String resolvedPatientId,
+    required String resolvedPatientName,
+    required String? resolvedPatientPhoto,
+  }) async {
+    if (!DoctorService.isValidDoctorId(resolvedDoctorId)) {
+      _showInvalidDoctorSnackBar();
+      return;
+    }
+
+    if (_bookingFuture != null) {
+      final ok = await _bookingFuture!;
+      if (!mounted) return;
+      if (!ok || _bookingFailed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Gagal mengonfirmasi slot jadwal. Slot mungkin sudah dipesan pasien lain.',
+            ),
+            backgroundColor: Color(0xFFEF4444),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+    } else if (_bookingFailed) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Slot jadwal belum berhasil terkonfirmasi. Silakan pilih ulang jadwal.',
+          ),
+          backgroundColor: Color(0xFFEF4444),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final chatId = ChatService.instance.computeChatId(
+      patientId: resolvedPatientId,
+      doctorId: resolvedDoctorId,
+    );
+    final bookingId =
+        _createdBookingId ??
+        BookingService.instance.getBookingForChat(chatId)?.id;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => KonsultasiDokterPage(
+          doctorId: resolvedDoctorId,
+          doctorName: resolvedDoctorName,
+          doctorPhoto: resolvedDoctorPhoto,
+          doctorSpecialty: resolvedDoctorSpecialty,
+          chatId: chatId,
+          bookingId: bookingId,
+          patientName: resolvedPatientName,
+          patientPhoto: resolvedPatientPhoto,
+          patientId: resolvedPatientId,
+        ),
+      ),
+    );
   }
 
   void _showInvalidDoctorSnackBar() {
@@ -231,6 +321,9 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
             (widget.patientId ?? currentUid ?? 'patient_user').trim();
 
         // Ambil label jam awal untuk backward compatibility test runner
+        final String effectiveConsultationType = CallService.videoCallUiEnabled
+            ? consultationType
+            : 'chat';
         final String startTimeOnly = widget.selectedTime.contains('–')
             ? widget.selectedTime.split('–').first.trim()
             : widget.selectedTime.contains('-')
@@ -528,14 +621,14 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                         const SizedBox(height: 12),
                         _detailRow(
                           isDark: isDark,
-                          icon: consultationType == 'video'
+                          icon: effectiveConsultationType == 'video'
                               ? Icons.videocam_rounded
                               : Icons.chat_bubble_outline_rounded,
                           label: 'Metode Konsultasi',
-                          value: consultationType == 'video'
+                          value: effectiveConsultationType == 'video'
                               ? 'Video Call (Tatap Muka)'
                               : 'Konsultasi Online via Chat',
-                          valueColor: consultationType == 'video'
+                          valueColor: effectiveConsultationType == 'video'
                               ? const Color(0xFF0284C7)
                               : null,
                         ),
@@ -556,7 +649,8 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                   // ==========================================
                   // TOMBOL 1: MULAI VIDEO CALL LANGSUNG
                   // ==========================================
-                  if (consultationType == 'video') ...[
+                  if (CallService.videoCallUiEnabled &&
+                      effectiveConsultationType == 'video') ...[
                     SizedBox(
                       width: double.infinity,
                       height: 50,
@@ -655,28 +749,15 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                       width: double.infinity,
                       height: 48,
                       child: OutlinedButton(
-                        onPressed: () {
-                          if (!DoctorService.isValidDoctorId(
-                            resolvedDoctorId,
-                          )) {
-                            _showInvalidDoctorSnackBar();
-                            return;
-                          }
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => KonsultasiDokterPage(
-                                doctorId: resolvedDoctorId,
-                                doctorName: resolvedDoctorName,
-                                doctorPhoto: resolvedDoctorPhoto,
-                                doctorSpecialty: resolvedDoctorSpecialty,
-                                patientName: resolvedPatientName,
-                                patientPhoto: resolvedPatientPhoto,
-                                patientId: resolvedPatientId,
-                              ),
-                            ),
-                          );
-                        },
+                        onPressed: () => _openChatFromConfirmation(
+                          resolvedDoctorId: resolvedDoctorId,
+                          resolvedDoctorName: resolvedDoctorName,
+                          resolvedDoctorPhoto: resolvedDoctorPhoto,
+                          resolvedDoctorSpecialty: resolvedDoctorSpecialty,
+                          resolvedPatientId: resolvedPatientId,
+                          resolvedPatientName: resolvedPatientName,
+                          resolvedPatientPhoto: resolvedPatientPhoto,
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: isDark
                               ? const Color(0xFF38BDF8)
@@ -732,28 +813,15 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                           ],
                         ),
                         child: ElevatedButton(
-                          onPressed: () {
-                            if (!DoctorService.isValidDoctorId(
-                              resolvedDoctorId,
-                            )) {
-                              _showInvalidDoctorSnackBar();
-                              return;
-                            }
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => KonsultasiDokterPage(
-                                  doctorId: resolvedDoctorId,
-                                  doctorName: resolvedDoctorName,
-                                  doctorPhoto: resolvedDoctorPhoto,
-                                  doctorSpecialty: resolvedDoctorSpecialty,
-                                  patientName: resolvedPatientName,
-                                  patientPhoto: resolvedPatientPhoto,
-                                  patientId: resolvedPatientId,
-                                ),
-                              ),
-                            );
-                          },
+                          onPressed: () => _openChatFromConfirmation(
+                            resolvedDoctorId: resolvedDoctorId,
+                            resolvedDoctorName: resolvedDoctorName,
+                            resolvedDoctorPhoto: resolvedDoctorPhoto,
+                            resolvedDoctorSpecialty: resolvedDoctorSpecialty,
+                            resolvedPatientId: resolvedPatientId,
+                            resolvedPatientName: resolvedPatientName,
+                            resolvedPatientPhoto: resolvedPatientPhoto,
+                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.transparent,
                             shadowColor: Colors.transparent,
@@ -780,93 +848,95 @@ class _KonfirmasiJadwalPageState extends State<KonfirmasiJadwalPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    // Tombol Sekunder: Video Call
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: OutlinedButton(
-                        onPressed: () async {
-                          if (!DoctorService.isValidDoctorId(
-                            resolvedDoctorId,
-                          )) {
-                            _showInvalidDoctorSnackBar();
-                            return;
-                          }
-                          final chatId = ChatService.instance.computeChatId(
-                            patientId: resolvedPatientId,
-                            doctorId: resolvedDoctorId,
-                          );
+                    if (CallService.videoCallUiEnabled) ...[
+                      const SizedBox(height: 12),
+                      // Tombol Sekunder: Video Call
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            if (!DoctorService.isValidDoctorId(
+                              resolvedDoctorId,
+                            )) {
+                              _showInvalidDoctorSnackBar();
+                              return;
+                            }
+                            final chatId = ChatService.instance.computeChatId(
+                              patientId: resolvedPatientId,
+                              doctorId: resolvedDoctorId,
+                            );
 
-                          final callId = await CallService.instance
-                              .createCallSession(
-                                callerName: resolvedPatientName,
-                                callerPhoto: resolvedPatientPhoto,
-                                callerRole: 'patient',
-                                receiverRole: 'doctor',
-                                doctorId: resolvedDoctorId,
-                                doctorName: resolvedDoctorName,
-                                doctorPhoto: resolvedDoctorPhoto,
-                                doctorSpecialty: resolvedDoctorSpecialty,
-                                patientId: resolvedPatientId,
-                                patientName: resolvedPatientName,
-                                patientPhoto: resolvedPatientPhoto,
-                                chatId: chatId,
-                              );
-                          if (context.mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => VideoCallPage(
-                                  callId: callId,
-                                  isCaller: true,
+                            final callId = await CallService.instance
+                                .createCallSession(
+                                  callerName: resolvedPatientName,
+                                  callerPhoto: resolvedPatientPhoto,
+                                  callerRole: 'patient',
+                                  receiverRole: 'doctor',
                                   doctorId: resolvedDoctorId,
                                   doctorName: resolvedDoctorName,
                                   doctorPhoto: resolvedDoctorPhoto,
                                   doctorSpecialty: resolvedDoctorSpecialty,
+                                  patientId: resolvedPatientId,
                                   patientName: resolvedPatientName,
                                   patientPhoto: resolvedPatientPhoto,
-                                  patientId: resolvedPatientId,
                                   chatId: chatId,
+                                );
+                            if (context.mounted) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => VideoCallPage(
+                                    callId: callId,
+                                    isCaller: true,
+                                    doctorId: resolvedDoctorId,
+                                    doctorName: resolvedDoctorName,
+                                    doctorPhoto: resolvedDoctorPhoto,
+                                    doctorSpecialty: resolvedDoctorSpecialty,
+                                    patientName: resolvedPatientName,
+                                    patientPhoto: resolvedPatientPhoto,
+                                    patientId: resolvedPatientId,
+                                    chatId: chatId,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isDark
+                                ? const Color(0xFF38BDF8)
+                                : const Color(0xFF0284C7),
+                            backgroundColor: isDark
+                                ? const Color(0xFF1E293B)
+                                : Colors.white,
+                            side: BorderSide(
+                              color: isDark
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFBAE6FD),
+                              width: 1.2,
+                            ),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.videocam_rounded, size: 19),
+                              SizedBox(width: 8),
+                              Text(
+                                'Mulai Video Call Langsung',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            );
-                          }
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: isDark
-                              ? const Color(0xFF38BDF8)
-                              : const Color(0xFF0284C7),
-                          backgroundColor: isDark
-                              ? const Color(0xFF1E293B)
-                              : Colors.white,
-                          side: BorderSide(
-                            color: isDark
-                                ? const Color(0xFF334155)
-                                : const Color(0xFFBAE6FD),
-                            width: 1.2,
+                            ],
                           ),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.videocam_rounded, size: 19),
-                            SizedBox(width: 8),
-                            Text(
-                              'Mulai Video Call Langsung',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
                         ),
                       ),
-                    ),
+                    ],
                   ],
 
                   const SizedBox(height: 12),

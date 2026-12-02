@@ -18,6 +18,7 @@ import 'services/webrtc_view_factory.dart';
 import 'services/language_service.dart';
 import 'services/doctor_service.dart';
 import 'services/chat_notification_service.dart';
+import 'services/booking_service.dart';
 import 'services/reminder_notification_service.dart';
 import 'services/health_reminder_scheduler_service.dart';
 import 'widgets/chat_notification_banner.dart';
@@ -62,8 +63,10 @@ Future<void> main() async {
   // Aktifkan listener notifikasi chat real-time multi-port & multi-device
   ChatService.instance.initGlobalChatNotificationListener();
 
-  // Aktifkan listener panggilan video real-time masuk (WhatsApp Call)
-  CallService.instance.initGlobalCallListener();
+  // Aktifkan listener panggilan video masuk hanya jika UI video call diaktifkan
+  if (CallService.videoCallUiEnabled) {
+    CallService.instance.initGlobalCallListener();
+  }
 
   // Minta izin notifikasi sistem pada Android (Android 13/14+)
   if (!kIsWeb) {
@@ -71,6 +74,9 @@ Future<void> main() async {
       await Permission.notification.request();
     } catch (_) {}
   }
+
+  // Muat & sinkronkan booking sebelum mesin pengingat dimulai
+  await BookingService.instance.init();
 
   // Inisialisasi service pengingat notifikasi ala Gojek (di semua halaman & status bar)
   await ReminderNotificationService.instance.init();
@@ -114,6 +120,12 @@ class _HeartCareAppState extends State<HeartCareApp> {
     // Dengarkan event pengingat notifikasi ala Gojek di seluruh halaman aplikasi
     _reminderSub = ReminderNotificationService.instance.onReminder.listen((reminder) {
       if (!mounted) return;
+      final targetRole = reminder.targetRole?.trim().toLowerCase();
+      if (targetRole != null &&
+          targetRole.isNotEmpty &&
+          targetRole != ChatService.instance.activeRole.trim().toLowerCase()) {
+        return;
+      }
       GojekReminderBannerManager.showWithNavigatorKey(
         navigatorKey: rootNavigatorKey,
         reminder: reminder,
