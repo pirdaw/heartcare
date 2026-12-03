@@ -119,6 +119,15 @@ service cloud.firestore {
              );
     }
 
+    function isValidScreeningWrite(userId, screeningId) {
+      let data = request.resource.data;
+      return isOwner(userId)
+          && !isAdmin()
+          && (!data.keys().hasAny(['userId']) || data.userId == userId)
+          && (!data.keys().hasAny(['uid']) || data.uid == userId)
+          && (!data.keys().hasAny(['id']) || data.id == screeningId);
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
@@ -127,7 +136,9 @@ service cloud.firestore {
       allow delete: if false;
 
       match /screenings/{screeningId} {
-        allow read, write: if isOwner(userId) && !isAdmin();
+        allow read: if isOwner(userId) && !isAdmin();
+        allow create, update: if isValidScreeningWrite(userId, screeningId);
+        allow delete: if isOwner(userId) && !isAdmin();
       }
     }
 

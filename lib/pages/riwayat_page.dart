@@ -206,7 +206,13 @@ class _RiwayatPageState extends State<RiwayatPage> {
                     ),
                   ),
 
-                  // 3. LIST OF CARDS
+                  // 3. SYNC STATUS BANNER (IF OFFLINE / PENDING CLOUD MIGRATION)
+                  if ((riwayatService.syncWarning != null ||
+                          riwayatService.hasPendingCloudSync) &&
+                      allItems.isNotEmpty)
+                    _buildSyncStatusBanner(riwayatService, isDark),
+
+                  // 4. LIST OF CARDS
                   Expanded(
                     child: riwayatService.isLoading && allItems.isEmpty
                         ? const Center(
@@ -226,32 +232,42 @@ class _RiwayatPageState extends State<RiwayatPage> {
                                     isDark,
                                     hasAnyHistory: allItems.isNotEmpty,
                                   )
-                                : ListView.separated(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      20,
-                                      6,
-                                      20,
-                                      20,
+                                : RefreshIndicator(
+                                    color: primaryTeal,
+                                    onRefresh: () => RiwayatService()
+                                        .ensureLoadedForCurrentUser(
+                                      forceRefresh: true,
                                     ),
-                                    itemCount: items.length,
-                                    separatorBuilder: (context, index) =>
-                                        const SizedBox(height: 16),
-                                    itemBuilder: (context, index) {
-                                      final item = items[index];
-                                      if (item.type == RiwayatType.konsultasi) {
-                                        return _buildDoctorCard(
-                                          context,
-                                          item,
-                                          isDark,
-                                        );
-                                      } else {
-                                        return _buildScreeningCard(
-                                          context,
-                                          item,
-                                          isDark,
-                                        );
-                                      }
-                                    },
+                                    child: ListView.separated(
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        20,
+                                        6,
+                                        20,
+                                        20,
+                                      ),
+                                      itemCount: items.length,
+                                      separatorBuilder: (context, index) =>
+                                          const SizedBox(height: 16),
+                                      itemBuilder: (context, index) {
+                                        final item = items[index];
+                                        if (item.type ==
+                                            RiwayatType.konsultasi) {
+                                          return _buildDoctorCard(
+                                            context,
+                                            item,
+                                            isDark,
+                                          );
+                                        } else {
+                                          return _buildScreeningCard(
+                                            context,
+                                            item,
+                                            isDark,
+                                          );
+                                        }
+                                      },
+                                    ),
                                   ),
                   ),
 
@@ -1040,6 +1056,32 @@ class _RiwayatPageState extends State<RiwayatPage> {
                                   ),
                                 ],
                               ),
+                              if (!item.syncedToCloud) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.cloud_off_rounded,
+                                      size: 12,
+                                      color: Color(0xFFD97706),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      tr(
+                                        'Tersimpan lokal • Belum sinkron ke cloud',
+                                        'Saved locally • Pending cloud sync',
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark
+                                            ? const Color(0xFFFBBF24)
+                                            : const Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -1102,6 +1144,67 @@ class _RiwayatPageState extends State<RiwayatPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSyncStatusBanner(RiwayatService service, bool isDark) {
+    final text = service.syncWarning ??
+        '${service.pendingCloudSyncCount} riwayat skrining belum tersinkron ke cloud.';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF451A03) : const Color(0xFFFFFBEB),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: const Color(0xFFF59E0B).withValues(alpha: 0.7),
+          ),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 18,
+              color: Color(0xFFD97706),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: isDark
+                      ? const Color(0xFFFEF3C7)
+                      : const Color(0xFF92400E),
+                  height: 1.35,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: service.isLoading
+                  ? null
+                  : () => service.retryPendingCloudSync(),
+              style: TextButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                tr('Sinkronkan', 'Sync'),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFD97706),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

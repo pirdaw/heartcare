@@ -128,6 +128,7 @@ class _ScreeningAiAnalysisPageState extends State<ScreeningAiAnalysisPage>
           builder: (context) => ScreeningResultPage(
             result: result,
             data: widget.data,
+            savedToCloud: saveResult.savedToCloud,
             cloudSaveWarning: saveResult.cloudErrorMessage,
           ),
         ),

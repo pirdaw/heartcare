@@ -913,7 +913,13 @@ _chatService.setActiveRole(
     );
   }
 
-  void _promptShareScreening() {
+  Future<void> _promptShareScreening() async {
+    if (widget.initialScreeningData == null &&
+        RiwayatService().latestScreeningData == null &&
+        !RiwayatService().hasLoadedOnce) {
+      await RiwayatService().ensureLoadedForCurrentUser();
+      if (!mounted) return;
+    }
     final screeningData =
         widget.initialScreeningData ?? RiwayatService().latestScreeningData;
     final riskResult =

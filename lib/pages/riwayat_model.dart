@@ -34,6 +34,7 @@ class RiwayatItem {
   final String? userId;
   final DateTime? createdAt;
   final String? modelVersion;
+  final bool syncedToCloud;
 
   // Khusus Riwayat Konsultasi Dokter
   final String? doctorName;
@@ -59,6 +60,7 @@ class RiwayatItem {
     this.userId,
     this.createdAt,
     this.modelVersion,
+    this.syncedToCloud = false,
     this.doctorName,
     this.doctorImage,
     this.doctorSpecialty,
@@ -69,24 +71,76 @@ class RiwayatItem {
     this.riskResult,
   });
 
+  RiwayatItem copyWith({
+    String? userId,
+    DateTime? createdAt,
+    bool? syncedToCloud,
+  }) {
+    return RiwayatItem(
+      id: id,
+      type: type,
+      date: date,
+      status: status,
+      statusColor: statusColor,
+      statusBgColor: statusBgColor,
+      cardBgColor: cardBgColor,
+      title: title,
+      userId: userId ?? this.userId,
+      createdAt: createdAt ?? this.createdAt,
+      modelVersion: modelVersion,
+      syncedToCloud: syncedToCloud ?? this.syncedToCloud,
+      doctorName: doctorName,
+      doctorImage: doctorImage,
+      doctorSpecialty: doctorSpecialty,
+      hospital: hospital,
+      sipNumber: sipNumber,
+      consultationType: consultationType,
+      screeningData: screeningData,
+      riskResult: riskResult,
+    );
+  }
+
+  static const List<String> _indonesianMonths = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
   static String formatIndonesianDateTime(DateTime dt) {
-    const months = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
-    return '${dt.day} ${months[dt.month - 1]} ${dt.year} • $hh.$mm';
+    return '${dt.day} ${_indonesianMonths[dt.month - 1]} ${dt.year} • $hh.$mm';
+  }
+
+  /// Mem-parsing format tanggal lokal lama seperti "12 November 2025 • 10.59".
+  static DateTime? parseIndonesianDateTime(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final match = RegExp(
+      r'^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:\s*[•\-]\s*(\d{1,2})[:.](\d{2}))?$',
+    ).firstMatch(trimmed);
+    if (match == null) return null;
+
+    final day = int.tryParse(match.group(1)!);
+    final monthName = match.group(2)!.toLowerCase();
+    final year = int.tryParse(match.group(3)!);
+    final monthIdx = _indonesianMonths.indexWhere(
+      (m) => m.toLowerCase() == monthName,
+    );
+    if (day == null || year == null || monthIdx == -1) return null;
+    final hour = int.tryParse(match.group(4) ?? '0') ?? 0;
+    final minute = int.tryParse(match.group(5) ?? '0') ?? 0;
+    return DateTime(year, monthIdx + 1, day, hour, minute);
   }
 
   static RiwayatItem fromScreeningRecord({
@@ -96,6 +150,7 @@ class RiwayatItem {
     required DateTime createdAt,
     String? userId,
     String? formattedDate,
+    bool syncedToCloud = false,
   }) {
     final isHigh = result.level == RiskLevel.high;
     final isModerate = result.level == RiskLevel.moderate;
@@ -128,6 +183,7 @@ class RiwayatItem {
       userId: userId,
       createdAt: createdAt,
       modelVersion: result.modelVersion,
+      syncedToCloud: syncedToCloud,
       screeningData: data,
       riskResult: result,
     );
@@ -144,14 +200,22 @@ class RiwayatItem {
       'status': status,
       'title': title,
       'modelVersion': modelVersion,
+      'syncedToCloud': syncedToCloud,
       'screeningData': screeningData?.toMap(),
       'riskResult': riskResult?.toMap(),
     };
   }
 
-  static DateTime? _parseTimestamp(dynamic rawTimestamp, dynamic rawIso, dynamic rawMillis) {
+  static DateTime? _parseTimestamp(
+    dynamic rawTimestamp,
+    dynamic rawIso,
+    dynamic rawMillis,
+  ) {
     if (rawTimestamp is Timestamp) {
       return rawTimestamp.toDate();
+    }
+    if (rawTimestamp is DateTime) {
+      return rawTimestamp;
     }
     if (rawMillis is num) {
       return DateTime.fromMillisecondsSinceEpoch(rawMillis.toInt());
@@ -162,7 +226,10 @@ class RiwayatItem {
     return null;
   }
 
-  static RiwayatItem? fromStorageMap(Map<String, dynamic> map) {
+  static RiwayatItem? fromStorageMap(
+    Map<String, dynamic> map, {
+    bool defaultSyncedToCloud = false,
+  }) {
     final rawScreeningData = map['screeningData'] ?? map['answers'];
     if (rawScreeningData is! Map) return null;
 
@@ -188,16 +255,22 @@ class RiwayatItem {
       }
     }
 
+    final formattedDate = map['date'] as String?;
     final createdAt =
         _parseTimestamp(
           map['timestamp'],
           map['screenedAt'],
           map['screenedAtMillis'],
         ) ??
+        parseIndonesianDateTime(formattedDate) ??
         DateTime.fromMillisecondsSinceEpoch(0);
 
     final id = (map['id'] as String?)?.trim();
     if (id == null || id.isEmpty) return null;
+
+    final synced = map['syncedToCloud'] is bool
+        ? map['syncedToCloud'] as bool
+        : defaultSyncedToCloud;
 
     return RiwayatItem.fromScreeningRecord(
       id: id,
@@ -205,7 +278,8 @@ class RiwayatItem {
       result: result,
       createdAt: createdAt,
       userId: (map['userId'] ?? map['uid']) as String?,
-      formattedDate: map['date'] as String?,
+      formattedDate: formattedDate,
+      syncedToCloud: synced,
     );
   }
 }
@@ -221,6 +295,7 @@ class RiwayatService extends ChangeNotifier {
   String? _activeUid;
   bool _isLoading = false;
   String? _loadError;
+  String? _syncWarning;
   bool _hasLoadedOnce = false;
 
   ScreeningData? _latestScreeningData;
@@ -256,8 +331,15 @@ class RiwayatService extends ChangeNotifier {
   List<RiwayatItem> get items => List.unmodifiable(_items);
   bool get isLoading => _isLoading;
   String? get loadError => _loadError;
+  String? get syncWarning => _syncWarning;
   String? get activeUid => _activeUid;
   bool get hasLoadedOnce => _hasLoadedOnce;
+  bool get hasPendingCloudSync => _items.any(
+        (e) => e.type == RiwayatType.skrining && !e.syncedToCloud,
+      );
+  int get pendingCloudSyncCount => _items
+      .where((e) => e.type == RiwayatType.skrining && !e.syncedToCloud)
+      .length;
 
   String? _resolveCurrentUid() {
     if (currentUidProviderForTest != null) {
@@ -296,6 +378,14 @@ class RiwayatService extends ChangeNotifier {
   static String _prefsKeyLatestDate(String uid) =>
       'heartcare_latest_screening_date_$uid';
 
+  // Key lama pra-isolasi UID untuk migrasi bertahap yang aman & idempotent.
+  static const String _legacyLatestDataKey = 'heartcare_latest_screening_data';
+  static const String _legacyLatestResultKey =
+      'heartcare_latest_screening_result';
+  static const String _legacyLatestDateKey = 'heartcare_latest_screening_date';
+  static const String _legacyMigratedOwnerKey =
+      'heartcare_legacy_latest_migrated_uid';
+
   void clearSession() {
     _items.clear();
     _savingRecordIds.clear();
@@ -304,6 +394,7 @@ class RiwayatService extends ChangeNotifier {
     _activeUid = null;
     _isLoading = false;
     _loadError = null;
+    _syncWarning = null;
     _hasLoadedOnce = false;
     notifyListeners();
   }
@@ -316,6 +407,7 @@ class RiwayatService extends ChangeNotifier {
     _latestRiskResult = null;
     _activeUid = uid;
     _loadError = null;
+    _syncWarning = null;
     _hasLoadedOnce = false;
   }
 
@@ -341,6 +433,200 @@ class RiwayatService extends ChangeNotifier {
     _latestRiskResult = null;
   }
 
+  static String _legacyRecordFingerprint(String input) {
+    // Dua hash FNV-1a 32-bit deterministik (aman di Web JS & VM) untuk ID migrasi idempotent.
+    var h1 = 0x811c9dc5;
+    var h2 = 0x9e3779b9;
+    for (final codeUnit in input.codeUnits) {
+      h1 ^= codeUnit;
+      h1 = (h1 * 0x01000193) & 0xffffffff;
+      h2 ^= (codeUnit + 31);
+      h2 = (h2 * 0x01000193) & 0xffffffff;
+    }
+    return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  RiwayatItem? _loadLegacyPreUidRecord(String uid, SharedPreferences prefs) {
+    final claimedOwner = prefs.getString(_legacyMigratedOwnerKey);
+    if (claimedOwner != null &&
+        claimedOwner.trim().isNotEmpty &&
+        claimedOwner != uid) {
+      return null;
+    }
+
+    final rawData = prefs.getString(_legacyLatestDataKey);
+    final rawResult = prefs.getString(_legacyLatestResultKey);
+    if (rawData == null ||
+        rawData.isEmpty ||
+        rawResult == null ||
+        rawResult.isEmpty) {
+      return null;
+    }
+
+    try {
+      final data = ScreeningData.fromJson(rawData);
+      final result = HeartRiskResult.fromJson(rawResult);
+      final rawDate = prefs.getString(_legacyLatestDateKey);
+      final createdAt =
+          RiwayatItem.parseIndonesianDateTime(rawDate) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final legacyId =
+          'legacy-${_legacyRecordFingerprint('$rawData|$rawResult|${rawDate ?? ''}')}';
+      return RiwayatItem.fromScreeningRecord(
+        id: legacyId,
+        data: data,
+        result: result,
+        createdAt: createdAt,
+        userId: uid,
+        formattedDate: (rawDate != null && rawDate.trim().isNotEmpty)
+            ? rawDate
+            : null,
+        syncedToCloud: false,
+      );
+    } catch (e) {
+      debugPrint('[RiwayatService] Gagal membaca data legacy lokal: $e');
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _buildFirestorePayload(String uid, RiwayatItem item) {
+    final createdAt = item.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final data = item.screeningData!;
+    final result = item.riskResult!;
+    return <String, dynamic>{
+      'id': item.id,
+      'userId': uid,
+      'uid': uid,
+      'date': item.date,
+      'screenedAt': createdAt.toIso8601String(),
+      'screenedAtMillis': createdAt.millisecondsSinceEpoch,
+      'timestamp': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'status': item.status,
+      'classification': result.level.name,
+      'riskLevel': result.level.name,
+      'title': item.title,
+      'riskProbability': result.probability,
+      'modelVersion': item.modelVersion ?? result.modelVersion,
+      'answers': data.toMap(),
+      'screeningData': data.toMap(),
+      'riskResult': result.toMap(),
+    };
+  }
+
+  Future<String?> _writeDocToCloud(String uid, RiwayatItem item) async {
+    if (item.screeningData == null || item.riskResult == null) {
+      return 'Data hasil skrining tidak lengkap untuk disinkronkan ke cloud.';
+    }
+    final payload = _buildFirestorePayload(uid, item);
+
+    if (cloudWriteForTest != null) {
+      try {
+        await cloudWriteForTest!(uid, item.id, payload);
+        return null;
+      } catch (e) {
+        debugPrint('[RiwayatService] Error saving to cloud (test): $e');
+        return 'Gagal menyimpan hasil skrining ke server cloud. Hasil tetap tersimpan di perangkat ini.';
+      }
+    }
+
+    final firestore = _resolveFirestore();
+    if (firestore == null) {
+      return 'Layanan server cloud belum tersedia; hasil tersimpan di perangkat ini.';
+    }
+
+    try {
+      await firestore
+          .collection('users')
+          .doc(uid)
+          .collection('screenings')
+          .doc(item.id)
+          .set(payload, SetOptions(merge: true));
+      return null;
+    } catch (e) {
+      debugPrint('[RiwayatService] Error saving to Firestore: $e');
+      return 'Gagal menyimpan hasil skrining ke server cloud. Hasil tetap tersimpan di perangkat ini.';
+    }
+  }
+
+  Future<({bool ok, List<RiwayatItem> items})> _readDocsFromCloud(
+    String uid,
+  ) async {
+    if (cloudReadForTest != null) {
+      try {
+        final docs = await cloudReadForTest!(uid);
+        final parsed = <RiwayatItem>[];
+        for (final rawDoc in docs) {
+          final docData = Map<String, dynamic>.from(rawDoc);
+          final docUid = (docData['userId'] ?? docData['uid']) as String?;
+          if (docUid != null && docUid.isNotEmpty && docUid != uid) {
+            continue;
+          }
+          docData['userId'] ??= uid;
+          final item = RiwayatItem.fromStorageMap(
+            docData,
+            defaultSyncedToCloud: true,
+          );
+          if (item != null) {
+            parsed.add(item.copyWith(userId: uid, syncedToCloud: true));
+          }
+        }
+        return (ok: true, items: parsed);
+      } catch (e) {
+        debugPrint('[RiwayatService] Gagal memuat riwayat cloud (test): $e');
+        return (ok: false, items: const <RiwayatItem>[]);
+      }
+    }
+
+    final firestore = _resolveFirestore();
+    if (firestore == null) {
+      return (ok: false, items: const <RiwayatItem>[]);
+    }
+
+    QuerySnapshot<Map<String, dynamic>> snap;
+    try {
+      snap = await firestore
+          .collection('users')
+          .doc(uid)
+          .collection('screenings')
+          .orderBy('screenedAtMillis', descending: true)
+          .get();
+    } catch (e) {
+      debugPrint('[RiwayatService] Query terurut Firestore fallback: $e');
+      try {
+        snap = await firestore
+            .collection('users')
+            .doc(uid)
+            .collection('screenings')
+            .get();
+      } catch (fallbackError) {
+        debugPrint(
+          '[RiwayatService] Gagal memuat riwayat Firestore: $fallbackError',
+        );
+        return (ok: false, items: const <RiwayatItem>[]);
+      }
+    }
+
+    final parsed = <RiwayatItem>[];
+    for (final doc in snap.docs) {
+      final docData = Map<String, dynamic>.from(doc.data());
+      docData['id'] ??= doc.id;
+      final docUid = (docData['userId'] ?? docData['uid']) as String?;
+      if (docUid != null && docUid.isNotEmpty && docUid != uid) {
+        continue;
+      }
+      docData['userId'] ??= uid;
+      final item = RiwayatItem.fromStorageMap(
+        docData,
+        defaultSyncedToCloud: true,
+      );
+      if (item != null) {
+        parsed.add(item.copyWith(userId: uid, syncedToCloud: true));
+      }
+    }
+    return (ok: true, items: parsed);
+  }
+
   Future<void> ensureLoadedForCurrentUser({bool forceRefresh = false}) async {
     final uid = _resolveCurrentUid();
     if (uid == null || uid.trim().isEmpty) {
@@ -359,11 +645,20 @@ class RiwayatService extends ChangeNotifier {
     await loadUserHistory(uid);
   }
 
+  Future<bool> retryPendingCloudSync() async {
+    await ensureLoadedForCurrentUser(forceRefresh: true);
+    return _activeUid != null &&
+        _loadError == null &&
+        _syncWarning == null &&
+        !hasPendingCloudSync;
+  }
+
   Future<void> loadUserHistory(String uid) async {
     if (uid.trim().isEmpty) return;
     _switchUidIfNeeded(uid);
     _isLoading = true;
     _loadError = null;
+    _syncWarning = null;
     notifyListeners();
 
     try {
@@ -378,6 +673,7 @@ class RiwayatService extends ChangeNotifier {
 
       // 1. Muat cache lokal spesifik UID (agar tetap tampil setelah aplikasi dibuka ulang / offline)
       final prefs = await _resolvePrefs();
+      RiwayatItem? legacyPreUidItem;
       if (prefs != null) {
         final rawList = prefs.getString(_prefsKeyScreenings(uid));
         if (rawList != null && rawList.isNotEmpty) {
@@ -388,10 +684,11 @@ class RiwayatService extends ChangeNotifier {
                 if (entry is Map) {
                   final parsed = RiwayatItem.fromStorageMap(
                     Map<String, dynamic>.from(entry),
+                    defaultSyncedToCloud: false,
                   );
                   if (parsed != null &&
                       (parsed.userId == null || parsed.userId == uid)) {
-                    mergedById[parsed.id] = parsed;
+                    mergedById[parsed.id] = parsed.copyWith(userId: uid);
                   }
                 }
               }
@@ -400,87 +697,69 @@ class RiwayatService extends ChangeNotifier {
             debugPrint('[RiwayatService] Gagal membaca cache lokal: $e');
           }
         }
+
+        // 1b. Baca data lama pra-UID bila belum pernah diklaim UID lain
+        legacyPreUidItem = _loadLegacyPreUidRecord(uid, prefs);
+        if (legacyPreUidItem != null &&
+            !mergedById.containsKey(legacyPreUidItem.id)) {
+          mergedById[legacyPreUidItem.id] = legacyPreUidItem;
+        }
       }
 
       // 2. Muat data resmi dari Firestore milik UID ini saja
-      if (cloudReadForTest != null) {
-        try {
-          final docs = await cloudReadForTest!(uid);
-          for (final rawDoc in docs) {
-            final docData = Map<String, dynamic>.from(rawDoc);
-            final docUid = (docData['userId'] ?? docData['uid']) as String?;
-            if (docUid != null && docUid.isNotEmpty && docUid != uid) {
-              continue; // Tolak data milik pengguna lain
+      final cloudIds = <String>{};
+      final cloudRes = await _readDocsFromCloud(uid);
+      if (cloudRes.ok) {
+        for (final cloudItem in cloudRes.items) {
+          cloudIds.add(cloudItem.id);
+          mergedById[cloudItem.id] = cloudItem;
+        }
+
+        // 3. Migrasi bertahap & idempotent untuk data lokal yang belum ada di Firestore
+        final pendingUploads = mergedById.values
+            .where(
+              (item) =>
+                  item.type == RiwayatType.skrining &&
+                  !cloudIds.contains(item.id) &&
+                  item.screeningData != null &&
+                  item.riskResult != null,
+            )
+            .toList();
+
+        var hasMigrationError = false;
+        for (final localOnlyItem in pendingUploads) {
+          final writeError = await _writeDocToCloud(uid, localOnlyItem);
+          if (writeError == null) {
+            mergedById[localOnlyItem.id] = localOnlyItem.copyWith(
+              userId: uid,
+              syncedToCloud: true,
+            );
+            cloudIds.add(localOnlyItem.id);
+            if (prefs != null &&
+                legacyPreUidItem != null &&
+                localOnlyItem.id == legacyPreUidItem.id) {
+              await prefs.setString(_legacyMigratedOwnerKey, uid);
             }
-            docData['userId'] ??= uid;
-            final item = RiwayatItem.fromStorageMap(docData);
-            if (item != null) {
-              mergedById[item.id] = item;
-            }
-          }
-        } catch (e) {
-          debugPrint('[RiwayatService] Gagal memuat riwayat cloud (test): $e');
-          if (mergedById.isEmpty) {
-            _loadError =
-                'Tidak dapat memuat riwayat skrining dari server saat ini.';
+          } else {
+            hasMigrationError = true;
+            mergedById[localOnlyItem.id] = localOnlyItem.copyWith(
+              userId: uid,
+              syncedToCloud: false,
+            );
           }
         }
-      } else {
-        final firestore = _resolveFirestore();
-        if (firestore != null) {
-          try {
-            final snap = await firestore
-                .collection('users')
-                .doc(uid)
-                .collection('screenings')
-                .orderBy('screenedAtMillis', descending: true)
-                .get();
 
-            for (final doc in snap.docs) {
-              final docData = Map<String, dynamic>.from(doc.data());
-              docData['id'] ??= doc.id;
-              final docUid = (docData['userId'] ?? docData['uid']) as String?;
-              if (docUid != null && docUid.isNotEmpty && docUid != uid) {
-                continue; // Tolak data milik pengguna lain
-              }
-              docData['userId'] ??= uid;
-              final item = RiwayatItem.fromStorageMap(docData);
-              if (item != null) {
-                mergedById[item.id] = item;
-              }
-            }
-          } catch (e) {
-            debugPrint('[RiwayatService] Gagal memuat Firestore: $e');
-            // Fallback query tanpa orderBy jika indeks / field lama belum memiliki screenedAtMillis
-            try {
-              final snap = await firestore
-                  .collection('users')
-                  .doc(uid)
-                  .collection('screenings')
-                  .get();
-              for (final doc in snap.docs) {
-                final docData = Map<String, dynamic>.from(doc.data());
-                docData['id'] ??= doc.id;
-                final docUid = (docData['userId'] ?? docData['uid']) as String?;
-                if (docUid != null && docUid.isNotEmpty && docUid != uid) {
-                  continue;
-                }
-                docData['userId'] ??= uid;
-                final item = RiwayatItem.fromStorageMap(docData);
-                if (item != null) {
-                  mergedById[item.id] = item;
-                }
-              }
-            } catch (fallbackError) {
-              debugPrint(
-                '[RiwayatService] Gagal memuat riwayat Firestore: $fallbackError',
-              );
-              if (mergedById.isEmpty) {
-                _loadError =
-                    'Tidak dapat memuat riwayat skrining dari server saat ini.';
-              }
-            }
-          }
+        if (hasMigrationError) {
+          _syncWarning =
+              'Sebagian riwayat lokal belum dapat disinkronkan ke cloud. Data tetap aman di perangkat ini.';
+        }
+      } else {
+        if (mergedById.isEmpty) {
+          _loadError =
+              'Tidak dapat memuat riwayat skrining dari server saat ini.';
+        } else {
+          _syncWarning =
+              'Tidak dapat terhubung ke server cloud. Menampilkan riwayat tersimpan di perangkat ini.';
         }
       }
 
@@ -519,9 +798,8 @@ class RiwayatService extends ChangeNotifier {
     final now = timestamp ?? DateTime.now();
     final id = recordId ?? 'scr-${now.millisecondsSinceEpoch}';
 
-    // Cegah duplikasi penyimpanan jika ID sudah tersimpan atau sedang disimpan
-    final existingIdx = _items.indexWhere((e) => e.id == id);
-    if (existingIdx != -1 || _savingRecordIds.contains(id)) {
+    if (_savingRecordIds.contains(id)) {
+      final existingIdx = _items.indexWhere((e) => e.id == id);
       final existing = existingIdx != -1
           ? _items[existingIdx]
           : RiwayatItem.fromScreeningRecord(
@@ -533,23 +811,96 @@ class RiwayatService extends ChangeNotifier {
             );
       return ScreeningSaveResult(
         item: existing,
-        savedToLocal: true,
-        savedToCloud: false,
-        cloudErrorMessage: null,
+        savedToLocal: existingIdx != -1,
+        savedToCloud: existing.syncedToCloud,
+        cloudErrorMessage: existing.syncedToCloud
+            ? null
+            : 'Penyimpanan ke server cloud sedang diproses.',
       );
+    }
+
+    // Jika ID sudah pernah tercatat: kembalikan langsung bila sudah di cloud,
+    // atau retry upload ke Firestore tanpa menggandakan entri bila sebelumnya gagal.
+    final existingIdx = _items.indexWhere((e) => e.id == id);
+    if (existingIdx != -1) {
+      final existing = _items[existingIdx];
+      if (existing.syncedToCloud) {
+        return ScreeningSaveResult(
+          item: existing,
+          savedToLocal: true,
+          savedToCloud: true,
+          cloudErrorMessage: null,
+        );
+      }
+
+      _savingRecordIds.add(id);
+      try {
+        bool savedLocal = false;
+        bool savedCloud = false;
+        String? cloudError;
+
+        if (uid != null && uid.trim().isNotEmpty) {
+          final prefs = await _resolvePrefs();
+          if (prefs != null) {
+            savedLocal = await _persistAllForUid(uid, prefs);
+          }
+
+          cloudError = await _writeDocToCloud(uid, existing);
+          if (cloudError == null) {
+            final syncedItem = existing.copyWith(
+              userId: uid,
+              syncedToCloud: true,
+            );
+            final refreshIdx = _items.indexWhere((e) => e.id == id);
+            if (refreshIdx != -1) {
+              _items[refreshIdx] = syncedItem;
+            }
+            savedCloud = true;
+            if (prefs != null) {
+              savedLocal = await _persistAllForUid(uid, prefs);
+            }
+            if (!hasPendingCloudSync) {
+              _syncWarning = null;
+            }
+            notifyListeners();
+            return ScreeningSaveResult(
+              item: syncedItem,
+              savedToLocal: savedLocal,
+              savedToCloud: true,
+              cloudErrorMessage: null,
+            );
+          } else {
+            _syncWarning = cloudError;
+            notifyListeners();
+          }
+        } else {
+          cloudError =
+              'Anda belum login, sehingga riwayat belum disinkronkan ke cloud.';
+        }
+
+        return ScreeningSaveResult(
+          item: existing,
+          savedToLocal: savedLocal,
+          savedToCloud: savedCloud,
+          cloudErrorMessage: cloudError,
+        );
+      } finally {
+        _savingRecordIds.remove(id);
+      }
     }
 
     _savingRecordIds.add(id);
     try {
-      final newItem = RiwayatItem.fromScreeningRecord(
+      var currentItem = RiwayatItem.fromScreeningRecord(
         id: id,
         data: data,
         result: result,
         createdAt: now,
         userId: uid,
+        syncedToCloud: false,
       );
 
-      _items.insert(0, newItem);
+      _items.insert(0, currentItem);
       _sortItemsDescending();
       _latestScreeningData = data;
       _latestRiskResult = result;
@@ -566,54 +917,24 @@ class RiwayatService extends ChangeNotifier {
           savedLocal = await _persistAllForUid(uid, prefs);
         }
 
-        final payload = <String, dynamic>{
-          'id': newItem.id,
-          'userId': uid,
-          'uid': uid,
-          'date': newItem.date,
-          'screenedAt': now.toIso8601String(),
-          'screenedAtMillis': now.millisecondsSinceEpoch,
-          'timestamp': FieldValue.serverTimestamp(),
-          'status': newItem.status,
-          'classification': result.level.name,
-          'riskLevel': result.level.name,
-          'title': newItem.title,
-          'riskProbability': result.probability,
-          'modelVersion': result.modelVersion,
-          'answers': data.toMap(),
-          'screeningData': data.toMap(),
-          'riskResult': result.toMap(),
-        };
-
-        if (cloudWriteForTest != null) {
-          try {
-            await cloudWriteForTest!(uid, newItem.id, payload);
-            savedCloud = true;
-          } catch (e) {
-            debugPrint('[RiwayatService] Error saving to cloud (test): $e');
-            cloudError =
-                'Gagal menyimpan hasil skrining ke server cloud. Hasil tetap tersimpan di sesi lokal Anda.';
+        cloudError = await _writeDocToCloud(uid, currentItem);
+        if (cloudError == null) {
+          currentItem = currentItem.copyWith(userId: uid, syncedToCloud: true);
+          final idx = _items.indexWhere((e) => e.id == id);
+          if (idx != -1) {
+            _items[idx] = currentItem;
           }
+          savedCloud = true;
+          if (prefs != null) {
+            savedLocal = await _persistAllForUid(uid, prefs);
+          }
+          if (!hasPendingCloudSync) {
+            _syncWarning = null;
+          }
+          notifyListeners();
         } else {
-          final firestore = _resolveFirestore();
-          if (firestore != null) {
-            try {
-              await firestore
-                  .collection('users')
-                  .doc(uid)
-                  .collection('screenings')
-                  .doc(newItem.id)
-                  .set(payload);
-              savedCloud = true;
-            } catch (e) {
-              debugPrint('[RiwayatService] Error saving to Firestore: $e');
-              cloudError =
-                  'Gagal menyimpan hasil skrining ke server cloud. Hasil tetap tersimpan di sesi lokal Anda.';
-            }
-          } else {
-            cloudError =
-                'Layanan server cloud belum tersedia; hasil tersimpan di perangkat ini.';
-          }
+          _syncWarning = cloudError;
+          notifyListeners();
         }
       } else {
         cloudError =
@@ -621,7 +942,7 @@ class RiwayatService extends ChangeNotifier {
       }
 
       return ScreeningSaveResult(
-        item: newItem,
+        item: currentItem,
         savedToLocal: savedLocal,
         savedToCloud: savedCloud,
         cloudErrorMessage: cloudError,

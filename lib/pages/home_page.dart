@@ -9,6 +9,7 @@ import 'artikel_kesehatan_page.dart';
 import 'article_detail_page.dart';
 import 'pengingat_kesehatan_page.dart';
 import 'profil_page.dart';
+import 'riwayat_model.dart';
 import '../services/profile_service.dart';
 import '../services/theme_service.dart';
 import '../services/user_profile_service.dart';
@@ -70,6 +71,7 @@ class _HomePageState extends State<HomePage> {
     UserProfileService.instance.addListener(_onProfileChanged);
     _reminderController.addListener(_onReminderChanged);
     _loadFeaturedArticles();
+    RiwayatService().ensureLoadedForCurrentUser();
 
     // Otomatis picu notifikasi pengingat kesehatan saat aplikasi dibuka tanpa menunggu user memencet tombol
     final isTest =

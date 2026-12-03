@@ -13,12 +13,14 @@ import '../../services/theme_service.dart';
 class ScreeningResultPage extends StatelessWidget {
   final HeartRiskResult result;
   final ScreeningData data;
+  final bool? savedToCloud;
   final String? cloudSaveWarning;
 
   const ScreeningResultPage({
     super.key,
     required this.result,
     required this.data,
+    this.savedToCloud,
     this.cloudSaveWarning,
   });
 
@@ -121,9 +123,13 @@ class ScreeningResultPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Opsional: Informasi status sinkronisasi penyimpanan cloud
-                      if (cloudSaveWarning != null &&
-                          cloudSaveWarning!.isNotEmpty) ...[
+                      if ((cloudSaveWarning != null &&
+                              cloudSaveWarning!.isNotEmpty) ||
+                          savedToCloud == false) ...[
                         _buildStorageNoticeBanner(isDark),
+                        const SizedBox(height: 14),
+                      ] else if (savedToCloud == true) ...[
+                        _buildCloudSavedBanner(isDark),
                         const SizedBox(height: 14),
                       ],
 
@@ -753,6 +759,10 @@ class ScreeningResultPage extends StatelessWidget {
   }
 
   Widget _buildStorageNoticeBanner(bool isDark) {
+    final warningText = (cloudSaveWarning != null &&
+            cloudSaveWarning!.isNotEmpty)
+        ? cloudSaveWarning!
+        : 'Hasil skrining belum tersimpan ke server cloud dan hanya tersedia di sesi/perangkat lokal.';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -772,13 +782,49 @@ class ScreeningResultPage extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              cloudSaveWarning!,
+              warningText,
               style: TextStyle(
                 fontSize: 12,
                 color: isDark
                     ? const Color(0xFFFEF3C7)
                     : const Color(0xFF92400E),
                 height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCloudSavedBanner(bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF052E16) : const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? const Color(0xFF166534) : const Color(0xFF86EFAC),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.cloud_done_rounded,
+            size: 18,
+            color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Hasil skrining tersimpan permanen di akun cloud Anda.',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: isDark
+                    ? const Color(0xFFDCFCE7)
+                    : const Color(0xFF166534),
               ),
             ),
           ),
