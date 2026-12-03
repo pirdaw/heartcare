@@ -266,6 +266,128 @@ void main() {
       expect(service.items, isEmpty);
       expect(cloudStore['user_other_device'], isNull);
     });
+
+    test('RiwayatItem.fromStorageMap memprioritaskan screenedAt / screenedAtMillis daripada timestamp server',
+        () {
+      final originalTime = DateTime(2026, 5, 10, 8, 30);
+      final delayedServerSyncTime = DateTime(2026, 5, 12, 21, 45);
+
+      final fromIsoAndServer = RiwayatItem.fromStorageMap({
+        'id': 'scr-ts-1',
+        'userId': 'user_ts',
+        'screenedAt': originalTime.toIso8601String(),
+        'screenedAtMillis': originalTime.millisecondsSinceEpoch,
+        'timestamp': delayedServerSyncTime,
+        'screeningData': sampleData().toMap(),
+        'riskResult': HeartRiskAnalyzer.resultFor(0.25).toMap(),
+      });
+      expect(fromIsoAndServer, isNotNull);
+      expect(fromIsoAndServer!.createdAt, originalTime);
+
+      final fromMillisAndServer = RiwayatItem.fromStorageMap({
+        'id': 'scr-ts-2',
+        'userId': 'user_ts',
+        'screenedAtMillis': originalTime.millisecondsSinceEpoch,
+        'timestamp': delayedServerSyncTime,
+        'screeningData': sampleData().toMap(),
+        'riskResult': HeartRiskAnalyzer.resultFor(0.25).toMap(),
+      });
+      expect(fromMillisAndServer, isNotNull);
+      expect(
+        fromMillisAndServer!.createdAt,
+        DateTime.fromMillisecondsSinceEpoch(originalTime.millisecondsSinceEpoch),
+      );
+
+      // Fallback ke timestamp bila screenedAt dan screenedAtMillis tidak ada
+      final fallbackToServer = RiwayatItem.fromStorageMap({
+        'id': 'scr-ts-3',
+        'userId': 'user_ts',
+        'timestamp': delayedServerSyncTime,
+        'screeningData': sampleData().toMap(),
+        'riskResult': HeartRiskAnalyzer.resultFor(0.25).toMap(),
+      });
+      expect(fallbackToServer, isNotNull);
+      expect(fallbackToServer!.createdAt, delayedServerSyncTime);
+    });
+
+    test('ensureLoadedForCurrentUser otomatis retry saat ada syncWarning/loadError/pending tanpa loop atau request ganda',
+        () async {
+      var failRead = true;
+      var failWrite = true;
+      var readCount = 0;
+      var writeCount = 0;
+      final cloudStore = <String, Map<String, Map<String, dynamic>>>{};
+
+      final service = RiwayatService();
+      service.currentUidProviderForTest = () => 'user_retry';
+      service.cloudReadForTest = (uid) async {
+        readCount++;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        if (failRead) throw Exception('Read offline');
+        return (cloudStore[uid] ?? {}).values.toList();
+      };
+      service.cloudWriteForTest = (uid, docId, payload) async {
+        writeCount++;
+        if (failWrite) throw Exception('Write offline');
+        cloudStore.putIfAbsent(uid, () => {});
+        cloudStore[uid]![docId] = payload;
+      };
+
+      // 1. Load awal gagal read -> loadError != null, memanggil lagi wajib retry
+      await service.ensureLoadedForCurrentUser();
+      expect(service.loadError, isNotNull);
+      expect(readCount, 1);
+
+      failRead = false;
+      await service.ensureLoadedForCurrentUser();
+      expect(service.loadError, isNull);
+      expect(readCount, 2);
+
+      // 2. Sudah sukses & bersih -> panggil lagi tidak melakukan request ulang
+      await service.ensureLoadedForCurrentUser();
+      expect(readCount, 2);
+
+      // 3. Simpan saat offline -> hasPendingCloudSync == true & syncWarning != null
+      await service.addScreeningRecord(
+        data: sampleData(),
+        result: HeartRiskAnalyzer.resultFor(0.35),
+        recordId: 'scr-auto-retry',
+        timestamp: DateTime(2026, 8, 1, 9, 15),
+      );
+      expect(service.hasPendingCloudSync, isTrue);
+      expect(service.syncWarning, isNotNull);
+      expect(writeCount, 1);
+
+      // Panggil berbarengan saat jaringan pulih -> hanya 1 load/sync berjalan (tidak ganda)
+      failWrite = false;
+      await Future.wait([
+        service.ensureLoadedForCurrentUser(),
+        service.ensureLoadedForCurrentUser(),
+      ]);
+      expect(readCount, 3);
+      expect(writeCount, 2);
+      expect(service.hasPendingCloudSync, isFalse);
+      expect(service.syncWarning, isNull);
+
+      // 4. Setelah sinkron bersih -> pemanggilan ulang tetap no-op
+      await service.ensureLoadedForCurrentUser();
+      expect(readCount, 3);
+      expect(writeCount, 2);
+
+      // 5. Listener re-entrant selama notifyListeners() tidak memicu infinite loop
+      var listenerInvocations = 0;
+      void listener() {
+        listenerInvocations++;
+        service.ensureLoadedForCurrentUser();
+      }
+      service.addListener(listener);
+      addTearDown(() => service.removeListener(listener));
+
+      failRead = true;
+      await service.ensureLoadedForCurrentUser(forceRefresh: true);
+      expect(readCount, 4);
+      expect(listenerInvocations, lessThanOrEqualTo(4));
+    });
   });
 
   group('RiwayatPage & ScreeningResultPage Sync Status Widget Tests', () {

@@ -211,17 +211,29 @@ class RiwayatItem {
     dynamic rawIso,
     dynamic rawMillis,
   ) {
+    // Prioritaskan waktu skrining asli (`screenedAt` / `screenedAtMillis`)
+    // agar timestamp server saat retry/sinkronisasi tertunda tidak menggeser waktu asli.
+    if (rawIso is Timestamp) {
+      return rawIso.toDate();
+    }
+    if (rawIso is DateTime) {
+      return rawIso;
+    }
+    if (rawIso is String && rawIso.isNotEmpty) {
+      final parsedIso = DateTime.tryParse(rawIso);
+      if (parsedIso != null) return parsedIso;
+    }
+    if (rawMillis is num) {
+      return DateTime.fromMillisecondsSinceEpoch(rawMillis.toInt());
+    }
     if (rawTimestamp is Timestamp) {
       return rawTimestamp.toDate();
     }
     if (rawTimestamp is DateTime) {
       return rawTimestamp;
     }
-    if (rawMillis is num) {
-      return DateTime.fromMillisecondsSinceEpoch(rawMillis.toInt());
-    }
-    if (rawIso is String && rawIso.isNotEmpty) {
-      return DateTime.tryParse(rawIso);
+    if (rawTimestamp is String && rawTimestamp.isNotEmpty) {
+      return DateTime.tryParse(rawTimestamp);
     }
     return null;
   }
@@ -297,6 +309,9 @@ class RiwayatService extends ChangeNotifier {
   String? _loadError;
   String? _syncWarning;
   bool _hasLoadedOnce = false;
+  Future<void>? _activeLoadFuture;
+  String? _loadingUid;
+  bool _isNotifyingListeners = false;
 
   ScreeningData? _latestScreeningData;
   HeartRiskResult? _latestRiskResult;
@@ -386,6 +401,15 @@ class RiwayatService extends ChangeNotifier {
   static const String _legacyMigratedOwnerKey =
       'heartcare_legacy_latest_migrated_uid';
 
+  void _safeNotifyListeners() {
+    _isNotifyingListeners = true;
+    try {
+      notifyListeners();
+    } finally {
+      _isNotifyingListeners = false;
+    }
+  }
+
   void clearSession() {
     _items.clear();
     _savingRecordIds.clear();
@@ -396,7 +420,9 @@ class RiwayatService extends ChangeNotifier {
     _loadError = null;
     _syncWarning = null;
     _hasLoadedOnce = false;
-    notifyListeners();
+    _activeLoadFuture = null;
+    _loadingUid = null;
+    _safeNotifyListeners();
   }
 
   void _switchUidIfNeeded(String? uid) {
@@ -409,6 +435,8 @@ class RiwayatService extends ChangeNotifier {
     _loadError = null;
     _syncWarning = null;
     _hasLoadedOnce = false;
+    _activeLoadFuture = null;
+    _loadingUid = null;
   }
 
   void _sortItemsDescending() {
@@ -636,9 +664,24 @@ class RiwayatService extends ChangeNotifier {
       return;
     }
 
+    // Hindari loop re-entrant jika dipanggil dari listener saat notifyListeners()
+    if (_isNotifyingListeners && !forceRefresh) {
+      return;
+    }
+
     if (uid != _activeUid) {
       _switchUidIfNeeded(uid);
-    } else if (_hasLoadedOnce && !forceRefresh) {
+    }
+
+    // Deduplikasi request yang sedang berjalan untuk UID yang sama
+    if (_activeLoadFuture != null && _loadingUid == uid) {
+      await _activeLoadFuture;
+      return;
+    }
+
+    final needsRetrySync =
+        _syncWarning != null || _loadError != null || hasPendingCloudSync;
+    if (_hasLoadedOnce && !forceRefresh && !needsRetrySync) {
       return;
     }
 
@@ -653,13 +696,24 @@ class RiwayatService extends ChangeNotifier {
         !hasPendingCloudSync;
   }
 
-  Future<void> loadUserHistory(String uid) async {
-    if (uid.trim().isEmpty) return;
+  Future<void> loadUserHistory(String uid) {
+    if (uid.trim().isEmpty) return Future.value();
+    if (_activeLoadFuture != null && _loadingUid == uid) {
+      return _activeLoadFuture!;
+    }
+
     _switchUidIfNeeded(uid);
+    final future = _performLoadUserHistory(uid);
+    _loadingUid = uid;
+    _activeLoadFuture = future;
+    return future;
+  }
+
+  Future<void> _performLoadUserHistory(String uid) async {
     _isLoading = true;
     _loadError = null;
     _syncWarning = null;
-    notifyListeners();
+    _safeNotifyListeners();
 
     try {
       final mergedById = <String, RiwayatItem>{};
@@ -777,9 +831,13 @@ class RiwayatService extends ChangeNotifier {
         await _persistAllForUid(uid, prefs);
       }
     } finally {
+      if (_loadingUid == uid) {
+        _activeLoadFuture = null;
+        _loadingUid = null;
+      }
       if (_activeUid == uid) {
         _isLoading = false;
-        notifyListeners();
+        _safeNotifyListeners();
       }
     }
   }
@@ -862,7 +920,7 @@ class RiwayatService extends ChangeNotifier {
             if (!hasPendingCloudSync) {
               _syncWarning = null;
             }
-            notifyListeners();
+            _safeNotifyListeners();
             return ScreeningSaveResult(
               item: syncedItem,
               savedToLocal: savedLocal,
@@ -871,7 +929,7 @@ class RiwayatService extends ChangeNotifier {
             );
           } else {
             _syncWarning = cloudError;
-            notifyListeners();
+            _safeNotifyListeners();
           }
         } else {
           cloudError =
@@ -905,7 +963,7 @@ class RiwayatService extends ChangeNotifier {
       _latestScreeningData = data;
       _latestRiskResult = result;
       _hasLoadedOnce = true;
-      notifyListeners();
+      _safeNotifyListeners();
 
       bool savedLocal = false;
       bool savedCloud = false;
@@ -931,10 +989,10 @@ class RiwayatService extends ChangeNotifier {
           if (!hasPendingCloudSync) {
             _syncWarning = null;
           }
-          notifyListeners();
+          _safeNotifyListeners();
         } else {
           _syncWarning = cloudError;
-          notifyListeners();
+          _safeNotifyListeners();
         }
       } else {
         cloudError =

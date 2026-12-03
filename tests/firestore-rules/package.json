@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "test": "node --test ./stage-1b-1-2b.rules.test.mjs && node --test ./articles.rules.test.mjs",
+    "test": "node --test ./stage-1b-1-2b.rules.test.mjs && node --test ./articles.rules.test.mjs && node --test ./screenings.rules.test.mjs",
+    "test:screenings": "node --test ./screenings.rules.test.mjs",
     "test:booking-chat": "node --test ./booking-chat.rules.test.mjs"
   },
   "devDependencies": {
